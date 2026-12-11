@@ -3,12 +3,11 @@
 import styled from "styled-components";
 import { theme } from "@/lib/theme";
 
-// compact=true — вузька шапка в грі (~100 px), інакше ~190 px.
 const Bar = styled.header`
   display: flex;
   align-items: flex-end; /* малюнок "стоїть" на нижньому краї шапки */
   justify-content: space-between;
-  height: ${(p) => (p.$compact ? "100px" : "190px")};
+  height: 125px;
   padding: 0 32px;
   background: linear-gradient(180deg, #1a1d29 0%, #12141c 100%);
   border-bottom: 2px solid ${theme.accent};
@@ -17,7 +16,7 @@ const Bar = styled.header`
 
 const Art = styled.img`
   display: block;
-  height: ${(p) => (p.$compact ? "90px" : "180px")};
+  height: 117px;
   width: auto;
 `;
 
@@ -38,12 +37,11 @@ const Logout = styled.button`
 `;
 
 // user: { login, id, name } або null для гостя.
-export default function Header({ user = null, compact = false, onLogout }) {
-  const art = compact ? "/header/header-art-small" : "/header/header-art";
+export default function Header({ user = null, onLogout }) {
+  const art = "/header/header-art";
   return (
-    <Bar $compact={compact}>
+    <Bar>
       <Art
-        $compact={compact}
         src={`${art}.png`}
         srcSet={`${art}.png 1x, ${art}@2x.png 2x`}
         alt="Мафія"
