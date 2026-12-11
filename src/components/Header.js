@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import { theme } from "@/lib/theme";
+import AuthModal from "./AuthModal";
 
 const Bar = styled.header`
   display: flex;
@@ -20,38 +23,67 @@ const Art = styled.img`
   width: auto;
 `;
 
-const User = styled.div`
+const Right = styled.div`
   align-self: center;
-  text-align: right;
-  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   color: ${theme.text};
 `;
 
-const Logout = styled.button`
-  margin-left: 12px;
-  background: transparent;
-  color: ${theme.accent};
+const Btn = styled.button`
+  background: ${(p) => (p.$primary ? theme.accent : "transparent")};
+  color: ${(p) => (p.$primary ? "#12141c" : theme.accent)};
   border: 1px solid ${theme.accent};
   border-radius: 6px;
-  padding: 4px 12px;
+  padding: 6px 16px;
+  font-weight: ${(p) => (p.$primary ? 600 : 400)};
 `;
 
-// user: { login, id, name } або null для гостя.
-export default function Header({ user = null, onLogout }) {
+// user: { id, login, name } або null для гостя.
+export default function Header({ user = null }) {
+  const router = useRouter();
+  const [modal, setModal] = useState(null); // null | "login" | "register"
   const art = "/header/header-art";
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.refresh();
+  }
+
   return (
-    <Bar>
-      <Art
-        src={`${art}.png`}
-        srcSet={`${art}.png 1x, ${art}@2x.png 2x`}
-        alt="Мафія"
-      />
-      {user && (
-        <User>
-          <strong>{user.login}</strong> · ID {String(user.id).padStart(6, "0")} · {user.name}
-          <Logout onClick={onLogout}>Вихід</Logout>
-        </User>
+    <>
+      <Bar>
+        <Art src={`${art}.png`} srcSet={`${art}.png 1x, ${art}@2x.png 2x`} alt="Мафія" />
+        <Right>
+          {user ? (
+            <>
+              <span>
+                <strong>{user.login}</strong> · ID {String(user.id).padStart(6, "0")} · {user.name}
+              </span>
+              <Btn onClick={logout}>Вихід</Btn>
+            </>
+          ) : (
+            <>
+              <Btn onClick={() => setModal("login")}>Вхід</Btn>
+              <Btn $primary onClick={() => setModal("register")}>
+                Реєстрація
+              </Btn>
+            </>
+          )}
+        </Right>
+      </Bar>
+      {modal && (
+        <AuthModal
+          key={modal}
+          initialMode={modal}
+          onClose={() => setModal(null)}
+          onSuccess={() => {
+            setModal(null);
+            router.refresh();
+          }}
+        />
       )}
-    </Bar>
+    </>
   );
 }
