@@ -6,3 +6,7 @@ out
 .vercel
 *.log
 .DS_Store
+
+# Генерується `next dev` для AI-агентів
+AGENTS.md
+CLAUDE.md
