@@ -1,0 +1,329 @@
+// Рух гри: фази, таймери, пауза, журнал. Сервер сам перемикає фази, коли час вийшов
+// (перевірка відбувається при кожному запиті гравця).
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { games, gamePlayers, gameEvents, users } from "../db/schema";
+import { fmtSeat, ROLE_NAMES, PHASE_INFO } from "./gameConfig";
+
+const seatTag = (n) => `№${fmtSeat(n)}`;
+
+// Порядок промов: починає гравець з номером, що дорівнює дню (по колу), далі за зростанням номерів.
+export function speechOrder(day, aliveSeats, totalPlayers) {
+  const sorted = [...aliveSeats].sort((a, b) => a - b);
+  if (!sorted.length) return [];
+  const start = ((day - 1) % totalPlayers) + 1;
+  const idx = sorted.findIndex((s) => s >= start);
+  const i = idx === -1 ? 0 : idx;
+  return [...sorted.slice(i), ...sorted.slice(0, i)];
+}
+
+// Тривалість фази в секундах (для смуги прогресу на клієнті).
+export function phaseSeconds(g) {
+  const t = g.settings?.timers;
+  if (!t) return null;
+  switch (g.phase) {
+    case "prep_night":
+    case "prep_morning":
+    case "prep_talk":
+    case "prep_vote":
+      return t.warning;
+    case "night":
+      return g.day === 1 ? t.firstNight : t.night;
+    case "news":
+      return t.news;
+    case "speech":
+      return t.speech;
+    case "discussion":
+      return t.discussion;
+    case "voting":
+      return t.voting;
+    default:
+      return null;
+  }
+}
+
+// Наступна фаза після поточної. Повертає { phase, day, data, seconds, events }.
+export function computeNext(g, aliveSeats, totalPlayers) {
+  const t = g.settings.timers;
+  const day = g.day;
+  const ev = (text, period, d = day) => ({ text, period, day: d });
+
+  switch (g.phase) {
+    case "prep_night":
+      return {
+        phase: "night",
+        day,
+        data: null,
+        seconds: day === 1 ? t.firstNight : t.night,
+        events: day === 1 ? [ev("Перша ніч ознайомча: мафія знайомиться, нікого не вбивають.", "night")] : [],
+      };
+    case "night":
+      return { phase: "prep_morning", day, data: null, seconds: t.warning, events: [] };
+    case "prep_morning":
+      return {
+        phase: "news",
+        day,
+        data: null,
+        seconds: t.news,
+        events: [
+          ev("Настав ранок.", "day"),
+          ...(day === 1
+            ? [ev("Ознайомчий день: кожен говорить по черзі, висування й голосування немає.", "day")]
+            : []),
+        ],
+      };
+    case "news":
+      return { phase: "prep_talk", day, data: null, seconds: t.warning, events: [] };
+    case "prep_talk": {
+      const order = speechOrder(day, aliveSeats, totalPlayers);
+      return {
+        phase: "speech",
+        day,
+        data: { order, idx: 0 },
+        seconds: t.speech,
+        events: [ev(`Слово надається гравцю ${seatTag(order[0])}.`, "day")],
+      };
+    }
+    case "speech": {
+      const { order, idx } = g.phaseData;
+      if (idx + 1 < order.length) {
+        return {
+          phase: "speech",
+          day,
+          data: { order, idx: idx + 1 },
+          seconds: t.speech,
+          events: [ev(`Слово надається гравцю ${seatTag(order[idx + 1])}.`, "day")],
+        };
+      }
+      if (day === 1) {
+        return {
+          phase: "prep_night",
+          day: day + 1,
+          data: null,
+          seconds: t.warning,
+          events: [ev("Місто засинає.", "night", day + 1)],
+        };
+      }
+      return {
+        phase: "discussion",
+        day,
+        data: null,
+        seconds: t.discussion,
+        events: [ev("Починається загальне обговорення.", "day")],
+      };
+    }
+    case "discussion":
+      return { phase: "prep_vote", day, data: null, seconds: t.warning, events: [] };
+    case "prep_vote":
+      return {
+        phase: "voting",
+        day,
+        data: null,
+        seconds: t.voting,
+        events: [ev("Починається голосування.", "day")],
+      };
+    case "voting":
+    default:
+      return {
+        phase: "prep_night",
+        day: day + 1,
+        data: null,
+        seconds: t.warning,
+        events: [ev("Місто засинає.", "night", day + 1)],
+      };
+  }
+}
+
+async function loadSeats(db, gameId) {
+  const rows = await db
+    .select({ seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, gameId), inArray(gamePlayers.status, ["accepted", "left"])));
+  return {
+    total: rows.length,
+    alive: rows.filter((r) => r.alive && r.status === "accepted").map((r) => r.seat),
+  };
+}
+
+// Якщо час поточної фази вийшов (і гра не на паузі) — переводимо гру далі.
+export async function advanceIfDue(db, gameId) {
+  for (let i = 0; i < 40; i++) {
+    const [g] = await db.select().from(games).where(eq(games.id, gameId));
+    if (!g || g.status !== "active" || !g.phase || g.pausedRemainingMs != null) return;
+    if (!g.phaseEndsAt || g.phaseEndsAt.getTime() > Date.now()) return;
+
+    const { total, alive } = await loadSeats(db, gameId);
+    const next = computeNext(g, alive, total);
+    const endsAt = new Date(g.phaseEndsAt.getTime() + next.seconds * 1000);
+
+    // Умовне оновлення: якщо хтось інший уже перемкнув фазу, нічого не робимо.
+    const done = await db
+      .update(games)
+      .set({ phase: next.phase, day: next.day, phaseData: next.data, phaseEndsAt: endsAt })
+      .where(and(eq(games.id, gameId), eq(games.phase, g.phase), eq(games.phaseEndsAt, g.phaseEndsAt)))
+      .returning({ id: games.id });
+    if (!done.length) continue;
+
+    if (next.events.length) {
+      await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));
+    }
+  }
+}
+
+// Початок гри: перша фаза та стартові записи журналу.
+export async function initGame(db, gameId, timers) {
+  const players = await db
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, role: gamePlayers.role })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.status, "accepted")));
+  const mafia = players
+    .filter((p) => p.role === "boss" || p.role === "mafia")
+    .sort((a, b) => a.seat - b.seat);
+
+  await db
+    .update(games)
+    .set({
+      phase: "prep_night",
+      day: 1,
+      phaseData: null,
+      pausedRemainingMs: null,
+      phaseEndsAt: new Date(Date.now() + timers.warning * 1000),
+    })
+    .where(eq(games.id, gameId));
+
+  const rows = [
+    { gameId, day: 1, period: "night", text: `Гра розпочалась. Гравців: ${players.length}.` },
+    { gameId, day: 1, period: "night", text: "Місто засинає." },
+  ];
+  for (const p of players) {
+    let text = `Ваша роль: ${ROLE_NAMES[p.role]}.`;
+    if (p.role === "boss" || p.role === "mafia") {
+      const team = mafia.map((m) => `${seatTag(m.seat)}${m.role === "boss" ? " (Бос)" : ""}`).join(", ");
+      text += ` Команда мафії: ${team}.`;
+    }
+    rows.push({ gameId, day: 1, period: "night", text, toUserId: p.userId });
+  }
+  await db.insert(gameEvents).values(rows);
+}
+
+// Пауза: гра стоїть, поки хоч один гравець на паузі.
+export async function resyncPause(db, gameId) {
+  const [g] = await db.select().from(games).where(eq(games.id, gameId));
+  if (!g || g.status !== "active") return;
+  const paused = await db
+    .select({ id: gamePlayers.id })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.active, true), eq(gamePlayers.paused, true)))
+    .limit(1);
+  if (paused.length && g.pausedRemainingMs == null) {
+    const left = Math.max(0, (g.phaseEndsAt?.getTime() ?? Date.now()) - Date.now());
+    await db.update(games).set({ pausedRemainingMs: left }).where(eq(games.id, gameId));
+  } else if (!paused.length && g.pausedRemainingMs != null) {
+    await db
+      .update(games)
+      .set({ pausedRemainingMs: null, phaseEndsAt: new Date(Date.now() + g.pausedRemainingMs) })
+      .where(eq(games.id, gameId));
+  }
+}
+
+export async function setPause(db, userId, on) {
+  const [row] = await db
+    .select({ gameId: games.id })
+    .from(gamePlayers)
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true), eq(games.status, "active")));
+  if (!row) return { error: "Гра не йде", status: 404 };
+  await db
+    .update(gamePlayers)
+    .set({ paused: !!on })
+    .where(and(eq(gamePlayers.gameId, row.gameId), eq(gamePlayers.userId, userId)));
+  await resyncPause(db, row.gameId);
+  return { ok: true };
+}
+
+// Гравець вийшов із гри, що йде: персонаж вибуває, пауза знімається.
+export async function playerLeftGame(db, gameId, userId) {
+  const [p] = await db
+    .select({ seat: gamePlayers.seat })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.userId, userId)));
+  const [g] = await db.select().from(games).where(eq(games.id, gameId));
+  await db
+    .update(gamePlayers)
+    .set({ status: "left", active: false, alive: false, paused: false })
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.userId, userId)));
+  if (p?.seat && g) {
+    await db.insert(gameEvents).values({
+      gameId,
+      day: g.day,
+      period: PHASE_INFO[g.phase]?.period || "day",
+      text: `Гравець ${seatTag(p.seat)} покинув гру.`,
+    });
+  }
+  await resyncPause(db, gameId);
+}
+
+// Що бачить конкретний гравець: свої дані, чужі ролі приховані
+// (мафія бачить Боса й мафіозі; ролі решти — лише наприкінці гри).
+export async function getGameView(db, gameId, userId) {
+  const [g] = await db.select().from(games).where(eq(games.id, gameId));
+  const rows = await db
+    .select({
+      userId: gamePlayers.userId,
+      seat: gamePlayers.seat,
+      role: gamePlayers.role,
+      status: gamePlayers.status,
+      alive: gamePlayers.alive,
+      paused: gamePlayers.paused,
+      login: users.login,
+      name: users.name,
+      isBot: users.isBot,
+    })
+    .from(gamePlayers)
+    .innerJoin(users, eq(users.id, gamePlayers.userId))
+    .where(and(eq(gamePlayers.gameId, gameId), inArray(gamePlayers.status, ["accepted", "left"])))
+    .orderBy(asc(gamePlayers.seat));
+
+  const me = rows.find((r) => r.userId === userId);
+  const mafiaTeam = (r) => r.role === "boss" || r.role === "mafia";
+  const viewerMafia = me && mafiaTeam(me);
+
+  const players = rows.map((r) => ({
+    seat: r.seat,
+    login: r.login,
+    name: r.name,
+    isBot: r.isBot,
+    isMe: r.userId === userId,
+    alive: r.alive && r.status === "accepted",
+    left: r.status === "left",
+    paused: r.paused,
+    role: r.userId === userId || (viewerMafia && mafiaTeam(r)) ? r.role : null,
+  }));
+
+  const events = await db
+    .select({
+      id: gameEvents.id,
+      day: gameEvents.day,
+      period: gameEvents.period,
+      text: gameEvents.text,
+      toUserId: gameEvents.toUserId,
+    })
+    .from(gameEvents)
+    .where(eq(gameEvents.gameId, gameId))
+    .orderBy(asc(gameEvents.id));
+
+  return {
+    phase: g.phase,
+    day: g.day,
+    phaseData: g.phaseData,
+    phaseSeconds: phaseSeconds(g),
+    phaseEndsAt: g.phaseEndsAt ? g.phaseEndsAt.toISOString() : null,
+    serverNow: new Date().toISOString(),
+    paused: g.pausedRemainingMs != null,
+    remainingMs: g.pausedRemainingMs,
+    me: me ? { seat: me.seat, role: me.role, alive: me.alive && me.status === "accepted" } : null,
+    players,
+    events: events
+      .filter((e) => e.toUserId == null || e.toUserId === userId)
+      .map((e) => ({ id: e.id, day: e.day, period: e.period, text: e.text, private: e.toUserId != null })),
+  };
+}

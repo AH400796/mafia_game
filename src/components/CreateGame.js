@@ -211,6 +211,7 @@ export default function CreateGame({ game, onChanged }) {
   const [timersOpen, setTimersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [botCount, setBotCount] = useState(4);
 
   const candidates = game.candidates || [];
   const n = game.participants.length;
@@ -315,6 +316,25 @@ export default function CreateGame({ game, onChanged }) {
               </li>
             ))}
           </Participants>
+          {game.botsEnabled && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ color: theme.muted, fontSize: 13 }}>Тестові боти:</span>
+              <input
+                type="number"
+                min="1"
+                max="14"
+                value={botCount}
+                onChange={(e) => setBotCount(e.target.value)}
+                style={{ width: 60, height: 32, textAlign: "center", background: theme.bg, color: theme.text, border: "1px solid #3a4260", borderRadius: 8 }}
+              />
+              <Button disabled={busy} onClick={() => act(() => post("/api/games/bots", { count: botCount }))}>
+                Додати ботів
+              </Button>
+              <Button disabled={busy} onClick={() => act(() => post("/api/games/bots", { remove: true }))}>
+                Прибрати
+              </Button>
+            </div>
+          )}
           <Button onClick={() => setTimersOpen(true)}>Налаштування тривалості фаз</Button>
         </Col>
 

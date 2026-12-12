@@ -2,7 +2,8 @@
 import { randomInt } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { users, games, gamePlayers, appSettings } from "../db/schema";
-import { DEFAULT_TIMERS, validateTimers, validateRoles } from "./gameConfig";
+import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
+import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS } from "./gameConfig";
 
 function isUniqueViolation(e) {
   return (e?.code || e?.cause?.code) === "23505";
@@ -33,7 +34,7 @@ async function getCandidates(db, gameId, creatorId) {
   const all = await db
     .select({ id: users.id, login: users.login, name: users.name })
     .from(users)
-    .where(ne(users.id, creatorId));
+    .where(and(ne(users.id, creatorId), eq(users.isBot, false)));
   const mine = await db
     .select({ userId: gamePlayers.userId, status: gamePlayers.status })
     .from(gamePlayers)
@@ -81,13 +82,11 @@ export async function getLobbyState(db, userId) {
     };
     if (isCreator && mine.status === "lobby") {
       game.candidates = await getCandidates(db, mine.gameId, userId);
+      game.botsEnabled = process.env.ENABLE_BOTS === "true";
     }
     if (mine.status === "active") {
-      const [row] = await db
-        .select({ role: gamePlayers.role, seat: gamePlayers.seat })
-        .from(gamePlayers)
-        .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
-      game.me = { role: row?.role || null, seat: row?.seat || null };
+      await advanceIfDue(db, mine.gameId);
+      game.play = await getGameView(db, mine.gameId, userId);
     }
     return { waiting: false, invitation: null, game };
   }
@@ -208,10 +207,7 @@ export async function leaveGame(db, userId) {
   }
 
   if (mine.status === "active") {
-    await db
-      .update(gamePlayers)
-      .set({ status: "left", active: false })
-      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+    await playerLeftGame(db, mine.gameId, userId);
     const left = await db
       .select({ id: gamePlayers.id })
       .from(gamePlayers)
@@ -318,6 +314,7 @@ export async function startGame(db, creatorId, rolesInput) {
       settings: { timers, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
     })
     .where(eq(games.id, g.gameId));
+  await initGame(db, g.gameId, timers);
   return { ok: true };
 }
 
@@ -338,4 +335,62 @@ export async function getHistory(db, userId) {
     .where(and(eq(gamePlayers.userId, userId), eq(games.status, "finished")))
     .orderBy(sql`${games.finishedAt} desc nulls last`, sql`${games.id} desc`);
   return { games: rows };
+}
+
+// ---- Тестові боти (лише коли ENABLE_BOTS=true) ----
+
+export async function addBots(db, creatorId, count) {
+  const g = await getActiveGame(db, creatorId);
+  if (!g || g.creatorId !== creatorId || g.status !== "lobby") {
+    return { error: "Гру не знайдено", status: 404 };
+  }
+  const inGame = await db
+    .select({ id: gamePlayers.userId })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, g.gameId), eq(gamePlayers.status, "accepted")));
+  const room = MAX_PLAYERS - inGame.length;
+  const want = Math.min(Math.max(0, Math.floor(Number(count) || 0)), room);
+  if (want <= 0) return { error: "Немає місця для ботів", status: 400 };
+
+  // створюємо потрібну кількість ботів (BOT_01, BOT_02, ...), якщо їх ще немає
+  const existing = await db.select().from(users).where(eq(users.isBot, true));
+  const byLogin = new Map(existing.map((b) => [b.login, b]));
+  let added = 0;
+  for (let i = 1; i <= MAX_PLAYERS && added < want; i++) {
+    const login = `BOT_${String(i).padStart(2, "0")}`;
+    let bot = byLogin.get(login);
+    if (!bot) {
+      [bot] = await db
+        .insert(users)
+        .values({ login, loginLower: login.toLowerCase(), name: `Бот ${i}`, passwordHash: "!", isBot: true })
+        .onConflictDoNothing()
+        .returning();
+      if (!bot) continue;
+    }
+    if (await getActiveGame(db, bot.id)) continue; // уже в цій або іншій грі
+    try {
+      await db
+        .insert(gamePlayers)
+        .values({ gameId: g.gameId, userId: bot.id, status: "accepted", active: true })
+        .onConflictDoNothing();
+      added++;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+    }
+  }
+  return { ok: true, added };
+}
+
+export async function removeBots(db, creatorId) {
+  const g = await getActiveGame(db, creatorId);
+  if (!g || g.creatorId !== creatorId || g.status !== "lobby") {
+    return { error: "Гру не знайдено", status: 404 };
+  }
+  const bots = await db.select({ id: users.id }).from(users).where(eq(users.isBot, true));
+  for (const b of bots) {
+    await db
+      .delete(gamePlayers)
+      .where(and(eq(gamePlayers.gameId, g.gameId), eq(gamePlayers.userId, b.id)));
+  }
+  return { ok: true };
 }

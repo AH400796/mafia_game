@@ -9,7 +9,7 @@ import { ErrorText } from "./ui";
 import InvitePopup from "./InvitePopup";
 import WaitingRoom from "./WaitingRoom";
 import CreateGame from "./CreateGame";
-import GameStub from "./GameStub";
+import GameScreen from "./GameScreen";
 import HistoryModal from "./HistoryModal";
 
 const Wrap = styled.div`
@@ -80,7 +80,7 @@ export default function Lobby() {
 
   if (data.game) {
     const g = data.game;
-    if (g.status === "active") return <GameStub game={g} onChanged={mutate} />;
+    if (g.status === "active") return <GameScreen game={g} onChanged={mutate} />;
     if (g.isCreator) return <CreateGame game={g} onChanged={mutate} />;
     return <WaitingRoom game={g} onChanged={mutate} />;
   }

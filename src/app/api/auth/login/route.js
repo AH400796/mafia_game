@@ -20,7 +20,7 @@ export async function POST(request) {
     const db = getDb();
     const [u] = await db.select().from(users).where(eq(users.loginLower, login)).limit(1);
 
-    if (!u) {
+    if (!u || u.isBot) {
       await bcrypt.compare(password, DUMMY_HASH);
       return NextResponse.json({ errors: { password: BAD } }, { status: 401 });
     }

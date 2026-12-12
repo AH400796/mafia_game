@@ -8,6 +8,7 @@ import {
   jsonb,
   unique,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -20,6 +21,7 @@ export const users = pgTable("users", {
   failedAttempts: integer("failed_attempts").notNull().default(0), // хибні спроби входу підряд
   lockedUntil: timestamp("locked_until"), // блокування входу після 5 хибних спроб
   waitingSince: timestamp("waiting_since"), // не null = "Очікуємо запрошення" (попередня згода)
+  isBot: boolean("is_bot").notNull().default(false), // тестовий бот (без входу на сайт)
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -32,6 +34,12 @@ export const games = pgTable("games", {
   status: varchar("status", { length: 16 }).notNull().default("lobby"),
   settings: jsonb("settings"), // тривалості фаз і склад ролей (копія на момент створення)
   winner: varchar("winner", { length: 16 }),
+  // Рух гри: поточна фаза, добa, час закінчення фази (таймер рахується з цього часу)
+  phase: varchar("phase", { length: 20 }),
+  day: integer("day").notNull().default(0),
+  phaseEndsAt: timestamp("phase_ends_at"),
+  pausedRemainingMs: integer("paused_remaining_ms"), // не null = гра на паузі, стільки лишилось фази
+  phaseData: jsonb("phase_data"), // допоміжні дані фази (порядок промов тощо)
   createdAt: timestamp("created_at").defaultNow().notNull(),
   startedAt: timestamp("started_at"),
   finishedAt: timestamp("finished_at"),
@@ -54,6 +62,8 @@ export const gamePlayers = pgTable(
     active: boolean("active").notNull().default(false),
     role: varchar("role", { length: 16 }), // boss | mafia | sheriff | doctor | maniac | lawyer | mayor | civilian
     seat: integer("seat"), // випадковий номер 1..N (після старту гри)
+    alive: boolean("alive").notNull().default(true),
+    paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -68,3 +78,20 @@ export const appSettings = pgTable("app_settings", {
   value: jsonb("value").notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+// Журнал гри. toUserId не null — запис видно лише цьому гравцю ("лише для вас").
+export const gameEvents = pgTable(
+  "game_events",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id),
+    day: integer("day").notNull(),
+    period: varchar("period", { length: 8 }).notNull(), // night | day
+    text: varchar("text", { length: 400 }).notNull(),
+    toUserId: integer("to_user_id"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("game_events_game").on(t.gameId, t.id)]
+);

@@ -4,7 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import { theme } from "@/lib/theme";
+import useSWR from "swr";
+import { fetcher } from "@/lib/api";
 import AuthModal from "./AuthModal";
+import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
 
 const Bar = styled.header`
   display: flex;
@@ -52,9 +55,13 @@ const Btn = styled.button`
 export default function Header({ user = null }) {
   const router = useRouter();
   const [modal, setModal] = useState(null); // null | "login" | "register"
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const { data } = useSWR(user ? "/api/lobby/state" : null, fetcher);
+  const inGame = data?.game?.status === "active";
   const art = "/header/header-art";
 
   async function logout() {
+    setConfirmLogout(false);
     await fetch("/api/auth/logout", { method: "POST" });
     router.refresh();
   }
@@ -71,7 +78,7 @@ export default function Header({ user = null }) {
                 <strong>{user.login}</strong>
                 <span>ID {String(user.id).padStart(6, "0")}</span>
               </UserInfo>
-              <Btn onClick={logout}>Вихід</Btn>
+              <Btn onClick={() => (inGame ? setConfirmLogout(true) : logout())}>Вихід</Btn>
             </>
           ) : (
             <>
@@ -83,6 +90,20 @@ export default function Header({ user = null }) {
           )}
         </Right>
       </Bar>
+      {confirmLogout && (
+        <Overlay>
+          <Dialog>
+            <DialogTitle>Вийти з сайту?</DialogTitle>
+            <div>Вихід із сайту автоматично покине гру, і повернутися не вийде. Продовжити?</div>
+            <Row>
+              <Button onClick={() => setConfirmLogout(false)}>Залишитись</Button>
+              <Button $primary onClick={logout}>
+                Вийти
+              </Button>
+            </Row>
+          </Dialog>
+        </Overlay>
+      )}
       {modal && (
         <AuthModal
           key={modal}

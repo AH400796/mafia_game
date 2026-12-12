@@ -5,7 +5,7 @@ export const TIMER_DEFS = [
   { key: "firstNight", label: "Перша ніч (ознайомча)", def: 30, min: 15, max: 120 },
   { key: "night", label: "Ніч (рольові дії)", def: 60, min: 30, max: 120 },
   { key: "news", label: "Вікно новин", def: 10, min: 5, max: 30 },
-  { key: "lastWord", label: "Прощальне слово", def: 60, min: 15, max: 180 },
+  { key: "lastWord", label: "Прощальне слово", def: 30, min: 10, max: 120 },
   { key: "takeFloor", label: "Час на кнопку «взяти слово»", def: 10, min: 5, max: 30 },
   { key: "speech", label: "Промова", def: 60, min: 15, max: 180 },
   { key: "discussion", label: "Загальне обговорення", def: 180, min: 30, max: 600 },
@@ -87,3 +87,21 @@ export function validateRoles(input, n) {
   if (civilians < 0) return { error: "Ролей більше, ніж учасників" };
   return { roles, civilians };
 }
+
+// Номер гравця для показу: 01, 02, ... 10 (а сьомий — 007, на честь Бонда).
+export function fmtSeat(n) {
+  return n === 7 ? "007" : String(n).padStart(2, "0");
+}
+
+// Фази гри: назва, до якої частини доби належить (місяць чи сонце), підпис.
+export const PHASE_INFO = {
+  prep_night: { title: "Приготуйтесь до ночі", period: "night", sub: "Місто засинає" },
+  night: { title: "Ніч", period: "night", sub: "Місто спить. Рольові дії.", until: "До ранку" },
+  prep_morning: { title: "Приготуйтесь до ранку", period: "night", sub: "Місто прокидається" },
+  news: { title: "Ранкові новини", period: "day", sub: "Що сталося вночі", until: "До обговорень" },
+  prep_talk: { title: "Приготуйтесь до обговорень", period: "day", sub: "Скоро почнуться промови" },
+  speech: { title: "Промови", period: "day", sub: "Говорить гравець", until: "Кінець промови" },
+  discussion: { title: "Загальне обговорення", period: "day", sub: "Версії, питання, дискусія", until: "До голосування" },
+  prep_vote: { title: "Приготуйтесь до голосування", period: "day", sub: "Скоро голосування" },
+  voting: { title: "Голосування", period: "day", sub: "Відкрите голосування", until: "До кінця голосування" },
+};
