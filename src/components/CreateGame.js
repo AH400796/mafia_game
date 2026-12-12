@@ -90,6 +90,7 @@ const colors = {
   invited: YELLOW,
   declined: theme.red,
   busy: theme.muted,
+  offline: theme.muted,
 };
 
 const PlayerRow = styled.label`
@@ -282,12 +283,14 @@ export default function CreateGame({ game, onChanged }) {
                       <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
                     ) : c.status === "busy" ? (
                       <Crosshair />
+                    ) : c.status === "offline" ? (
+                      "○"
                     ) : (
                       MARKS[c.status]
                     )}
                   </span>
                   <span>{c.login}</span>
-                  <span className="name">{c.status === "busy" ? "у грі" : c.name}</span>
+                  <span className="name">{c.status === "busy" ? "у грі" : c.status === "offline" ? "не в мережі" : c.name}</span>
                 </PlayerRow>
               );
             })}
@@ -297,6 +300,7 @@ export default function CreateGame({ game, onChanged }) {
             <span style={{ color: YELLOW }}>? чекаємо відповіді</span>
             <span style={{ color: theme.red }}>✕ відмовився (можна запросити ще раз)</span>
             <span>⌖ у грі</span>
+            <span>○ не в мережі</span>
           </Legend>
           <Button $primary disabled={busy || pickedIds.length === 0} onClick={invite}>
             Запросити гравців ({pickedIds.length})

@@ -60,7 +60,7 @@ const Cancel = styled.button`
 `;
 
 export default function Lobby() {
-  const { data, mutate } = useSWR("/api/lobby/state", fetcher, { refreshInterval: 2500 });
+  const { data, mutate } = useSWR("/api/lobby/state", fetcher, { refreshInterval: 2500, refreshWhenHidden: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);

@@ -22,6 +22,7 @@ export const users = pgTable("users", {
   lockedUntil: timestamp("locked_until"), // блокування входу після 5 хибних спроб
   waitingSince: timestamp("waiting_since"), // не null = "Очікуємо запрошення" (попередня згода)
   isBot: boolean("is_bot").notNull().default(false), // тестовий бот (без входу на сайт)
+  lastSeenAt: timestamp("last_seen_at").defaultNow().notNull(), // остання активність (будь-який запит від клієнта)
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -536,7 +536,10 @@ export default function GameScreen({ game, onChanged }) {
               key={p.seat}
               $out={out}
               onClick={() => pick(p)}
-              style={canPick(p) ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : undefined}
+              style={{
+                ...(canPick(p) ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : null),
+                ...(p.offline && !out ? { opacity: 0.55 } : null),
+              }}
             >
               <Nick title={p.login}>{p.login}</Nick>
               <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
@@ -551,6 +554,9 @@ export default function GameScreen({ game, onChanged }) {
                 {out && <Badge $bg="#5a2a2a">✕</Badge>}
                 {!out && speaker === p.seat && <Badge $bg="#2a4a3a">🎤</Badge>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
+                {!out && p.offline && !p.paused && speaker !== p.seat && (
+                  <Badge $bg="#4a4a4a" title="Не в мережі">💤</Badge>
+                )}
               </Icon>
             </Cell>
           );

@@ -2,7 +2,7 @@
 // (перевірка відбувається при кожному запиті гравця).
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, users } from "../db/schema";
-import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole } from "./gameConfig";
+import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole, OFFLINE_AFTER_MS } from "./gameConfig";
 import { resolveNight, applyDeaths, botsAct, allowedKinds } from "./night";
 import { nightActions } from "../db/schema";
 
@@ -347,6 +347,7 @@ export async function getGameView(db, gameId, userId) {
       login: users.login,
       name: users.name,
       isBot: users.isBot,
+      lastSeenAt: users.lastSeenAt,
     })
     .from(gamePlayers)
     .innerJoin(users, eq(users.id, gamePlayers.userId))
@@ -366,6 +367,7 @@ export async function getGameView(db, gameId, userId) {
     alive: r.alive && r.status === "accepted",
     left: r.status === "left",
     paused: r.paused,
+    offline: !r.isBot && r.status === "accepted" && Date.now() - new Date(r.lastSeenAt).getTime() > OFFLINE_AFTER_MS,
     role: r.userId === userId || (viewerMafia && mafiaTeam(r)) ? r.role : null,
   }));
 

@@ -48,6 +48,10 @@ export const ROLE_NAMES = {
   civilian: "Мирний",
 };
 
+// Присутність: скільки без сигналу вважаємо "не в мережі" і коли автоматично "виходимо"
+export const OFFLINE_AFTER_MS = 2 * 60 * 1000; // сірий статус, не можна запросити
+export const AUTO_LOGOUT_MS = 10 * 60 * 1000; // прибираємо з очікування / лобі / запрошень
+
 export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 15;
 

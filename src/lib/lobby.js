@@ -4,7 +4,8 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { users, games, gamePlayers, appSettings } from "../db/schema";
 import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
 import { botsAct } from "./night";
-import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS } from "./gameConfig";
+import { cleanupStale } from "./presence";
+import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS, OFFLINE_AFTER_MS } from "./gameConfig";
 
 function isUniqueViolation(e) {
   return (e?.code || e?.cause?.code) === "23505";
@@ -33,9 +34,10 @@ async function getActiveGame(db, userId) {
 // free | invited | accepted | declined | busy (зайнятий іншою грою)
 async function getCandidates(db, gameId, creatorId) {
   const all = await db
-    .select({ id: users.id, login: users.login, name: users.name })
+    .select({ id: users.id, login: users.login, name: users.name, lastSeenAt: users.lastSeenAt })
     .from(users)
     .where(and(ne(users.id, creatorId), eq(users.isBot, false)));
+  const onlineSince = Date.now() - OFFLINE_AFTER_MS;
   const mine = await db
     .select({ userId: gamePlayers.userId, status: gamePlayers.status })
     .from(gamePlayers)
@@ -47,15 +49,23 @@ async function getCandidates(db, gameId, creatorId) {
   const statusOf = new Map(mine.map((r) => [r.userId, r.status]));
   const busySet = new Set(busy.map((r) => r.userId));
   return all
-    .map((u) => ({
+    .map(({ lastSeenAt, ...u }) => ({
       ...u,
-      status: statusOf.get(u.id) || (busySet.has(u.id) ? "busy" : "free"),
+      status:
+        statusOf.get(u.id) ||
+        (busySet.has(u.id)
+          ? "busy"
+          : new Date(lastSeenAt).getTime() < onlineSince
+            ? "offline"
+            : "free"),
     }))
     .sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
 }
 
 // Стан лобі для одного гравця (його опитує клієнт кожні 2–3 с).
 export async function getLobbyState(db, userId) {
+  // автовихід тих, хто зник більш ніж на 10 хв (ліниво, при чужих опитуваннях)
+  await cleanupStale(db, leaveGame, setWaiting);
   const [me] = await db
     .select({ waitingSince: users.waitingSince })
     .from(users)
@@ -234,10 +244,11 @@ export async function inviteToGame(db, creatorId, userIds) {
   );
   for (const id of ids) {
     const [target] = await db
-      .select({ id: users.id, waitingSince: users.waitingSince })
+      .select({ id: users.id, waitingSince: users.waitingSince, lastSeenAt: users.lastSeenAt })
       .from(users)
       .where(eq(users.id, id));
     if (!target) continue;
+    if (new Date(target.lastSeenAt).getTime() < Date.now() - OFFLINE_AFTER_MS) continue; // не в мережі
     if (await getActiveGame(db, id)) continue; // уже прийняв або зайнятий
 
     const [existing] = await db
