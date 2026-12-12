@@ -1,0 +1,89 @@
+// Спільні налаштування гри (використовуються і сервером, і клієнтом).
+
+export const TIMER_DEFS = [
+  { key: "warning", label: "Попередження перед фазою", def: 5, min: 3, max: 15 },
+  { key: "firstNight", label: "Перша ніч (ознайомча)", def: 30, min: 15, max: 120 },
+  { key: "night", label: "Ніч (рольові дії)", def: 60, min: 30, max: 120 },
+  { key: "news", label: "Вікно новин", def: 10, min: 5, max: 30 },
+  { key: "lastWord", label: "Прощальне слово", def: 60, min: 15, max: 180 },
+  { key: "takeFloor", label: "Час на кнопку «взяти слово»", def: 10, min: 5, max: 30 },
+  { key: "speech", label: "Промова", def: 60, min: 15, max: 180 },
+  { key: "discussion", label: "Загальне обговорення", def: 180, min: 30, max: 600 },
+  { key: "voting", label: "Голосування", def: 30, min: 15, max: 120 },
+];
+
+export const DEFAULT_TIMERS = Object.fromEntries(TIMER_DEFS.map((d) => [d.key, d.def]));
+
+// Повертає { timers } або { error }.
+export function validateTimers(input) {
+  const timers = {};
+  for (const d of TIMER_DEFS) {
+    const n = Number(input?.[d.key]);
+    if (!Number.isInteger(n) || n < d.min || n > d.max) {
+      return { error: `«${d.label}»: ціле число від ${d.min} до ${d.max} с` };
+    }
+    timers[d.key] = n;
+  }
+  return { timers };
+}
+
+// Ролі, які налаштовує творець (Бос і Шериф завжди по одному, Мирні — решта).
+export const OPTIONAL_ROLES = [
+  { key: "mafia", label: "Мафіозі", max: 15 },
+  { key: "doctor", label: "Лікар", max: 1 },
+  { key: "maniac", label: "Маніяк", max: 1 },
+  { key: "lawyer", label: "Адвокат", max: 1 },
+  { key: "mayor", label: "Мер", max: 1 },
+];
+
+export const ROLE_NAMES = {
+  boss: "Бос мафії",
+  mafia: "Мафіозі",
+  sheriff: "Шериф",
+  doctor: "Лікар",
+  maniac: "Маніяк",
+  lawyer: "Адвокат",
+  mayor: "Мер",
+  civilian: "Мирний",
+};
+
+export const MIN_PLAYERS = 5;
+export const MAX_PLAYERS = 15;
+
+export function emptyRoles() {
+  return Object.fromEntries(OPTIONAL_ROLES.map((r) => [r.key, 0]));
+}
+
+// Скільки ролей зайнято (Бос + Шериф + налаштовані).
+export function rolesTotal(roles) {
+  return 2 + OPTIONAL_ROLES.reduce((s, r) => s + (Number(roles?.[r.key]) || 0), 0);
+}
+
+// "Збалансований розподіл" для n гравців (див. правила, п. 3).
+export function balancedRoles(n) {
+  const mafiaTotal = Math.floor((n - 1) / 3); // Бос + мафіозі
+  return {
+    mafia: Math.max(0, mafiaTotal - 1),
+    doctor: n >= 6 ? 1 : 0,
+    mayor: n >= 7 ? 1 : 0,
+    maniac: n >= 8 ? 1 : 0,
+    lawyer: n >= 9 ? 1 : 0,
+  };
+}
+
+// Повертає { roles, civilians } або { error }.
+export function validateRoles(input, n) {
+  if (n < MIN_PLAYERS) return { error: `Потрібно щонайменше ${MIN_PLAYERS} учасників` };
+  if (n > MAX_PLAYERS) return { error: `Не більше ${MAX_PLAYERS} учасників` };
+  const roles = {};
+  for (const r of OPTIONAL_ROLES) {
+    const v = Number(input?.[r.key] ?? 0);
+    if (!Number.isInteger(v) || v < 0 || v > r.max) {
+      return { error: `«${r.label}»: від 0 до ${r.max}` };
+    }
+    roles[r.key] = v;
+  }
+  const civilians = n - rolesTotal(roles);
+  if (civilians < 0) return { error: "Ролей більше, ніж учасників" };
+  return { roles, civilians };
+}

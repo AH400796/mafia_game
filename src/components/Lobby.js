@@ -8,6 +8,8 @@ import { theme } from "@/lib/theme";
 import { ErrorText } from "./ui";
 import InvitePopup from "./InvitePopup";
 import WaitingRoom from "./WaitingRoom";
+import CreateGame from "./CreateGame";
+import GameStub from "./GameStub";
 import HistoryModal from "./HistoryModal";
 
 const Wrap = styled.div`
@@ -76,7 +78,12 @@ export default function Lobby() {
 
   if (!data) return null;
 
-  if (data.game) return <WaitingRoom game={data.game} onChanged={mutate} />;
+  if (data.game) {
+    const g = data.game;
+    if (g.status === "active") return <GameStub game={g} onChanged={mutate} />;
+    if (g.isCreator) return <CreateGame game={g} onChanged={mutate} />;
+    return <WaitingRoom game={g} onChanged={mutate} />;
+  }
 
   return (
     <Wrap>

@@ -1,0 +1,387 @@
+"use client";
+
+import { useState } from "react";
+import styled from "styled-components";
+import { post } from "@/lib/api";
+import { theme } from "@/lib/theme";
+import {
+  OPTIONAL_ROLES,
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  emptyRoles,
+  rolesTotal,
+  balancedRoles,
+} from "@/lib/gameConfig";
+import { Button, ErrorText } from "./ui";
+import TimersModal from "./TimersModal";
+
+const YELLOW = "#f2c94c";
+
+const Page = styled.div`
+  max-width: 1232px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+`;
+
+const Columns = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: stretch;
+`;
+
+const Col = styled.section`
+  flex: 1 1 320px;
+  min-width: 0;
+  background: ${theme.panelDark};
+  border: 1px solid #2d3348;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`;
+
+const ColTitle = styled.h2`
+  margin: 0;
+  font-family: var(--font-playfair), serif;
+  font-size: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  small {
+    font-family: inherit;
+    font-size: 13px;
+    color: ${theme.muted};
+    font-weight: 400;
+  }
+`;
+
+const Search = styled.input`
+  background: ${theme.panel};
+  border: 1px solid #2c3248;
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: ${theme.text};
+  font-size: 15px;
+  &:focus {
+    outline: none;
+    border-color: ${theme.accent};
+  }
+`;
+
+const Scroll = styled.div`
+  flex: 1;
+  min-height: 260px;
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+`;
+
+const colors = {
+  free: theme.text,
+  accepted: theme.green,
+  invited: YELLOW,
+  declined: theme.red,
+  busy: theme.muted,
+};
+
+const PlayerRow = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: ${theme.panel};
+  color: ${(p) => colors[p.$status]};
+  cursor: ${(p) => (p.$pickable ? "pointer" : "default")};
+  .name {
+    color: ${theme.muted};
+    font-size: 13px;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mark {
+    width: 18px;
+    text-align: center;
+    font-weight: 700;
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+  }
+`;
+
+const Legend = styled.div`
+  font-size: 12px;
+  color: ${theme.muted};
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+`;
+
+const Participants = styled.ol`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  max-height: 420px;
+  overflow-y: auto;
+  li {
+    display: flex;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: ${theme.panel};
+    color: ${theme.green};
+  }
+  li span.n {
+    width: 22px;
+    color: ${theme.muted};
+  }
+  li small {
+    margin-left: auto;
+    color: ${theme.muted};
+  }
+`;
+
+const RoleLine = styled.label`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: ${theme.panel};
+  input {
+    width: 70px;
+    height: 32px;
+    text-align: center;
+    background: ${theme.bg};
+    border: 1px solid #3a4260;
+    border-radius: 8px;
+    color: ${theme.text};
+    font-size: 15px;
+  }
+`;
+
+const FixedValue = styled.span`
+  width: 70px;
+  text-align: center;
+  color: ${theme.muted};
+`;
+
+const Bottom = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+`;
+
+function Crosshair() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="12" cy="12" r="7" />
+      <path d="M12 2v6M12 16v6M2 12h6M16 12h6" />
+    </svg>
+  );
+}
+
+const MARKS = {
+  accepted: "✓",
+  invited: "?",
+  declined: "✕",
+};
+
+export default function CreateGame({ game, onChanged }) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(new Set());
+  const [roles, setRoles] = useState(emptyRoles());
+  const [timersOpen, setTimersOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const candidates = game.candidates || [];
+  const n = game.participants.length;
+  const total = rolesTotal(roles);
+  const civilians = n - total;
+  const rolesOk = civilians >= 0;
+  const canStart = n >= MIN_PLAYERS && n <= MAX_PLAYERS && rolesOk;
+
+  const q = query.trim().toLowerCase();
+  const visible = candidates.filter(
+    (c) =>
+      !q ||
+      c.login.toLowerCase().includes(q) ||
+      c.name.toLowerCase().includes(q) ||
+      String(c.id).padStart(6, "0").includes(q)
+  );
+  const pickedIds = [...picked].filter((id) =>
+    candidates.some((c) => c.id === id && (c.status === "free" || c.status === "declined"))
+  );
+
+  function toggle(id) {
+    const next = new Set(picked);
+    next.has(id) ? next.delete(id) : next.add(id);
+    setPicked(next);
+  }
+
+  async function act(fn) {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+    onChanged();
+  }
+
+  const invite = () =>
+    act(async () => {
+      await post("/api/games/invite", { userIds: pickedIds });
+      setPicked(new Set());
+    });
+
+  const setRole = (key, max) => (e) => {
+    const v = Math.max(0, Math.min(max, Math.floor(Number(e.target.value) || 0)));
+    setRoles({ ...roles, [key]: v });
+  };
+
+  return (
+    <Page>
+      <Columns>
+        <Col>
+          <ColTitle>Доступні гравці</ColTitle>
+          <Search
+            placeholder="Пошук за ніком, ім'ям або ID"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Scroll>
+            {visible.length === 0 && <div style={{ color: theme.muted }}>Нікого не знайдено</div>}
+            {visible.map((c) => {
+              const pickable = c.status === "free" || c.status === "declined";
+              return (
+                <PlayerRow key={c.id} $status={c.status} $pickable={pickable}>
+                  <span className="mark">
+                    {pickable ? (
+                      <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
+                    ) : c.status === "busy" ? (
+                      <Crosshair />
+                    ) : (
+                      MARKS[c.status]
+                    )}
+                  </span>
+                  <span>{c.login}</span>
+                  <span className="name">{c.status === "busy" ? "у грі" : c.name}</span>
+                </PlayerRow>
+              );
+            })}
+          </Scroll>
+          <Legend>
+            <span style={{ color: theme.green }}>✓ погодився</span>
+            <span style={{ color: YELLOW }}>? чекаємо відповіді</span>
+            <span style={{ color: theme.red }}>✕ відмовився (можна запросити ще раз)</span>
+            <span>⌖ у грі</span>
+          </Legend>
+          <Button $primary disabled={busy || pickedIds.length === 0} onClick={invite}>
+            Запросити гравців ({pickedIds.length})
+          </Button>
+        </Col>
+
+        <Col>
+          <ColTitle>
+            Учасники гри <small>{n} погоджено</small>
+          </ColTitle>
+          <Participants>
+            {game.participants.map((p, i) => (
+              <li key={p.id}>
+                <span className="n">{i + 1}</span>
+                {p.login}
+                <small>{p.id === game.creator.id ? "ви · творець" : p.name}</small>
+              </li>
+            ))}
+          </Participants>
+          <Button onClick={() => setTimersOpen(true)}>Налаштування тривалості фаз</Button>
+        </Col>
+
+        <Col>
+          <ColTitle>Обрати персонажів</ColTitle>
+          <RoleLine as="div">
+            <span>Бос мафії</span>
+            <FixedValue>1</FixedValue>
+          </RoleLine>
+          <RoleLine as="div">
+            <span>Шериф</span>
+            <FixedValue>1</FixedValue>
+          </RoleLine>
+          {OPTIONAL_ROLES.map((r) => (
+            <RoleLine key={r.key}>
+              {r.label}
+              <input
+                type="number"
+                min="0"
+                max={r.max}
+                value={roles[r.key]}
+                onChange={setRole(r.key, r.max)}
+              />
+            </RoleLine>
+          ))}
+          <RoleLine as="div">
+            <span>
+              Мирні <small style={{ color: theme.muted }}>· рахуються автоматично</small>
+            </span>
+            <FixedValue style={{ color: rolesOk ? theme.text : theme.red }}>
+              {Math.max(0, civilians)}
+            </FixedValue>
+          </RoleLine>
+          <div style={{ color: rolesOk ? theme.muted : theme.red, fontSize: 14 }}>
+            Ролей {total} з {n} учасників
+          </div>
+          <Button
+            disabled={n < MIN_PLAYERS}
+            onClick={() => setRoles({ ...emptyRoles(), ...balancedRoles(n) })}
+          >
+            Збалансований розподіл
+          </Button>
+          <div style={{ color: theme.muted, fontSize: 12 }}>
+            Підбирає ролі за кількістю учасників. Після цього їх можна змінити вручну.
+          </div>
+        </Col>
+      </Columns>
+
+      {error && <ErrorText>{error}</ErrorText>}
+
+      <Bottom>
+        <Button disabled={busy} onClick={() => act(() => post("/api/games/leave"))}>
+          Скасувати гру
+        </Button>
+        <span style={{ color: theme.muted, fontSize: 14 }}>
+          Підтверджених учасників: {n} (мінімум {MIN_PLAYERS}). Старт, коли ви вирішите.
+        </span>
+        <Button
+          $primary
+          disabled={busy || !canStart}
+          onClick={() => act(() => post("/api/games/start", { roles }))}
+        >
+          Створити гру
+        </Button>
+      </Bottom>
+
+      {timersOpen && <TimersModal onClose={() => setTimersOpen(false)} />}
+    </Page>
+  );
+}

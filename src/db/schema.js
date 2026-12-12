@@ -37,7 +37,7 @@ export const games = pgTable("games", {
   finishedAt: timestamp("finished_at"),
 });
 
-// status: invited (запрошений) | accepted (прийняв) | declined (відмовився)
+// status: invited (запрошений) | accepted (прийняв) | declined (відмовився) | left (вийшов із гри, що йде)
 // active = true, поки гравець "зайнятий" грою (прийняв у лобі або грає).
 // Часткове унікальне обмеження гарантує: не більше однієї активної гри на гравця.
 export const gamePlayers = pgTable(
@@ -52,6 +52,8 @@ export const gamePlayers = pgTable(
       .references(() => users.id),
     status: varchar("status", { length: 16 }).notNull().default("invited"),
     active: boolean("active").notNull().default(false),
+    role: varchar("role", { length: 16 }), // boss | mafia | sheriff | doctor | maniac | lawyer | mayor | civilian
+    seat: integer("seat"), // випадковий номер 1..N (після старту гри)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -59,3 +61,10 @@ export const gamePlayers = pgTable(
     uniqueIndex("game_players_one_active").on(t.userId).where(sql`${t.active}`),
   ]
 );
+
+// Загальні налаштування сайту (наприклад, тривалості фаз): key -> value.
+export const appSettings = pgTable("app_settings", {
+  key: varchar("key", { length: 32 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

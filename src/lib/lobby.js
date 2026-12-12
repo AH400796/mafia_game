@@ -1,9 +1,20 @@
 // Логіка лобі. Усі функції приймають db першим аргументом (так їх легко тестувати).
+import { randomInt } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { users, games, gamePlayers } from "../db/schema";
+import { users, games, gamePlayers, appSettings } from "../db/schema";
+import { DEFAULT_TIMERS, validateTimers, validateRoles } from "./gameConfig";
 
 function isUniqueViolation(e) {
   return (e?.code || e?.cause?.code) === "23505";
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 async function getActiveGame(db, userId) {
@@ -14,6 +25,31 @@ async function getActiveGame(db, userId) {
     .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true)))
     .limit(1);
   return row || null;
+}
+
+// Список гравців для творця: статус кожного щодо цієї гри.
+// free | invited | accepted | declined | busy (зайнятий іншою грою)
+async function getCandidates(db, gameId, creatorId) {
+  const all = await db
+    .select({ id: users.id, login: users.login, name: users.name })
+    .from(users)
+    .where(ne(users.id, creatorId));
+  const mine = await db
+    .select({ userId: gamePlayers.userId, status: gamePlayers.status })
+    .from(gamePlayers)
+    .where(eq(gamePlayers.gameId, gameId));
+  const busy = await db
+    .select({ userId: gamePlayers.userId })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.active, true), ne(gamePlayers.gameId, gameId)));
+  const statusOf = new Map(mine.map((r) => [r.userId, r.status]));
+  const busySet = new Set(busy.map((r) => r.userId));
+  return all
+    .map((u) => ({
+      ...u,
+      status: statusOf.get(u.id) || (busySet.has(u.id) ? "busy" : "free"),
+    }))
+    .sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
 }
 
 // Стан лобі для одного гравця (його опитує клієнт кожні 2–3 с).
@@ -30,22 +66,30 @@ export async function getLobbyState(db, userId) {
       .from(users)
       .where(eq(users.id, mine.creatorId));
     const participants = await db
-      .select({ id: users.id, login: users.login, name: users.name })
+      .select({ id: users.id, login: users.login, name: users.name, seat: gamePlayers.seat })
       .from(gamePlayers)
       .innerJoin(users, eq(users.id, gamePlayers.userId))
       .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.status, "accepted")))
       .orderBy(asc(gamePlayers.createdAt), asc(gamePlayers.id));
-    return {
-      waiting: false,
-      invitation: null,
-      game: {
-        id: mine.gameId,
-        status: mine.status,
-        isCreator: mine.creatorId === userId,
-        creator,
-        participants,
-      },
+    const isCreator = mine.creatorId === userId;
+    const game = {
+      id: mine.gameId,
+      status: mine.status,
+      isCreator,
+      creator,
+      participants,
     };
+    if (isCreator && mine.status === "lobby") {
+      game.candidates = await getCandidates(db, mine.gameId, userId);
+    }
+    if (mine.status === "active") {
+      const [row] = await db
+        .select({ role: gamePlayers.role, seat: gamePlayers.seat })
+        .from(gamePlayers)
+        .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+      game.me = { role: row?.role || null, seat: row?.seat || null };
+    }
+    return { waiting: false, invitation: null, game };
   }
 
   const [inv] = await db
@@ -142,23 +186,139 @@ export async function respondToInvite(db, userId, gameId, accept) {
   return { ok: true };
 }
 
-// Створювач — скасовує гру; інший учасник у лобі — просто виходить.
+// Створювач у лобі — скасовує гру; інший учасник у лобі — просто виходить;
+// у грі, що йде, гравець позначається як такий, що вийшов.
 export async function leaveGame(db, userId) {
   const mine = await getActiveGame(db, userId);
   if (!mine) return { ok: true };
 
-  if (mine.creatorId === userId) {
-    await db.update(games).set({ status: "cancelled" }).where(eq(games.id, mine.gameId));
-    await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.gameId, mine.gameId));
-    return { ok: true };
-  }
   if (mine.status === "lobby") {
-    await db
-      .delete(gamePlayers)
-      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+    if (mine.creatorId === userId) {
+      await db.update(games).set({ status: "cancelled" }).where(eq(games.id, mine.gameId));
+      await db
+        .update(gamePlayers)
+        .set({ active: false })
+        .where(eq(gamePlayers.gameId, mine.gameId));
+    } else {
+      await db
+        .delete(gamePlayers)
+        .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+    }
     return { ok: true };
   }
-  return { error: "Вихід із гри, що вже йде, буде додано пізніше", status: 409 };
+
+  if (mine.status === "active") {
+    await db
+      .update(gamePlayers)
+      .set({ status: "left", active: false })
+      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+    const left = await db
+      .select({ id: gamePlayers.id })
+      .from(gamePlayers)
+      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.active, true)))
+      .limit(1);
+    if (!left.length) {
+      await db.update(games).set({ status: "cancelled" }).where(eq(games.id, mine.gameId));
+    }
+  }
+  return { ok: true };
+}
+
+// Запросити гравців у свою гру (лише творець, поки гра в лобі).
+export async function inviteToGame(db, creatorId, userIds) {
+  const g = await getActiveGame(db, creatorId);
+  if (!g || g.creatorId !== creatorId || g.status !== "lobby") {
+    return { error: "Гру не знайдено", status: 404 };
+  }
+  const ids = [...new Set((userIds || []).map(Number).filter(Number.isInteger))].filter(
+    (id) => id !== creatorId
+  );
+  for (const id of ids) {
+    const [target] = await db
+      .select({ id: users.id, waitingSince: users.waitingSince })
+      .from(users)
+      .where(eq(users.id, id));
+    if (!target) continue;
+    if (await getActiveGame(db, id)) continue; // уже прийняв або зайнятий
+
+    const [existing] = await db
+      .select({ id: gamePlayers.id, status: gamePlayers.status })
+      .from(gamePlayers)
+      .where(and(eq(gamePlayers.gameId, g.gameId), eq(gamePlayers.userId, id)));
+    if (existing) {
+      if (existing.status === "declined") {
+        await db.update(gamePlayers).set({ status: "invited" }).where(eq(gamePlayers.id, existing.id));
+      } else if (existing.status !== "invited") {
+        continue;
+      }
+    } else {
+      await db.insert(gamePlayers).values({ gameId: g.gameId, userId: id, status: "invited" });
+    }
+    // "Прийняти наступне запрошення": гравець уже чекає — приймаємо одразу
+    if (target.waitingSince) await respondToInvite(db, id, g.gameId, true);
+  }
+  return { ok: true };
+}
+
+// Тривалості фаз: спільні для всього сайту.
+export async function getTimers(db) {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, "timers"));
+  return { ...DEFAULT_TIMERS, ...(row?.value || {}) };
+}
+
+export async function saveTimers(db, input) {
+  const v = validateTimers(input);
+  if (v.error) return { error: v.error, status: 400 };
+  await db
+    .insert(appSettings)
+    .values({ key: "timers", value: v.timers })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: v.timers, updatedAt: new Date() } });
+  return { timers: v.timers };
+}
+
+// Старт гри: роздача випадкових номерів і ролей.
+export async function startGame(db, creatorId, rolesInput) {
+  const g = await getActiveGame(db, creatorId);
+  if (!g || g.creatorId !== creatorId || g.status !== "lobby") {
+    return { error: "Гру не знайдено", status: 404 };
+  }
+  const players = await db
+    .select({ id: gamePlayers.id })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, g.gameId), eq(gamePlayers.status, "accepted")));
+  const n = players.length;
+  const v = validateRoles(rolesInput, n);
+  if (v.error) return { error: v.error, status: 400 };
+
+  const roleList = ["boss", "sheriff"];
+  for (const [key, count] of Object.entries(v.roles)) {
+    for (let i = 0; i < count; i++) roleList.push(key);
+  }
+  for (let i = 0; i < v.civilians; i++) roleList.push("civilian");
+
+  const roles = shuffle(roleList);
+  const seats = shuffle(Array.from({ length: n }, (_, i) => i + 1));
+  for (let i = 0; i < n; i++) {
+    await db
+      .update(gamePlayers)
+      .set({ role: roles[i], seat: seats[i] })
+      .where(eq(gamePlayers.id, players[i].id));
+  }
+  // запрошення без відповіді (і відмови) більше не потрібні
+  await db
+    .delete(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, g.gameId), ne(gamePlayers.status, "accepted")));
+
+  const timers = await getTimers(db);
+  await db
+    .update(games)
+    .set({
+      status: "active",
+      startedAt: new Date(),
+      settings: { timers, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
+    })
+    .where(eq(games.id, g.gameId));
+  return { ok: true };
 }
 
 // Завершені ігри, у яких брав участь гравець (нові зверху).

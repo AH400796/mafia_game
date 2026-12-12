@@ -46,7 +46,7 @@ const Item = styled.li`
   }
 `;
 
-// Кімната очікування. Для створювача тут пізніше буде вікно створення гри.
+// Кімната очікування для запрошеного гравця (лише перегляд).
 export default function WaitingRoom({ game, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +65,7 @@ export default function WaitingRoom({ game, onChanged }) {
 
   return (
     <Wrap>
-      <Title>{game.isCreator ? "Ваша гра" : "Очікуємо початку гри"}</Title>
+      <Title>Очікуємо початку гри</Title>
       <div style={{ color: theme.muted }}>
         Створив гру: {game.creator.login} ({game.creator.name})
       </div>
@@ -77,16 +77,10 @@ export default function WaitingRoom({ game, onChanged }) {
           </Item>
         ))}
       </List>
-      {game.isCreator ? (
-        <div style={{ color: theme.muted }}>
-          Налаштування гри та запрошення гравців з'являться на наступному кроці.
-        </div>
-      ) : (
-        <div style={{ color: theme.muted }}>Гру розпочне її творець.</div>
-      )}
+      <div style={{ color: theme.muted }}>Гру розпочне її творець.</div>
       {error && <ErrorText>{error}</ErrorText>}
       <Button disabled={busy} onClick={leave} style={{ alignSelf: "flex-start" }}>
-        {game.isCreator ? "Скасувати гру" : "Покинути гру"}
+        Покинути гру
       </Button>
     </Wrap>
   );
