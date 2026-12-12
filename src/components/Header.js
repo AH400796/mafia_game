@@ -31,6 +31,14 @@ const Right = styled.div`
   color: ${theme.text};
 `;
 
+const UserInfo = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.35;
+  font-size: 15px;
+`;
+
 const Btn = styled.button`
   background: ${(p) => (p.$primary ? theme.accent : "transparent")};
   color: ${(p) => (p.$primary ? "#12141c" : theme.accent)};
@@ -58,9 +66,11 @@ export default function Header({ user = null }) {
         <Right>
           {user ? (
             <>
-              <span>
-                <strong>{user.login}</strong> · ID {String(user.id).padStart(6, "0")} · {user.name}
-              </span>
+              <UserInfo>
+                <span>{user.name}</span>
+                <strong>{user.login}</strong>
+                <span>ID {String(user.id).padStart(6, "0")}</span>
+              </UserInfo>
               <Btn onClick={logout}>Вихід</Btn>
             </>
           ) : (
