@@ -5,7 +5,7 @@ import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
 import { play as playSound, stop as stopSound } from "@/lib/sound";
 import { theme } from "@/lib/theme";
-import { ROLE_NAMES, PHASE_INFO, fmtSeat } from "@/lib/gameConfig";
+import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
 
 const Screen = styled.main`
@@ -136,6 +136,74 @@ const Portrait = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
+`;
+
+const MarkBadge = styled.span`
+  position: absolute;
+  top: -6px;
+  left: ${(p) => -6 + p.$i * 24}px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: ${(p) => p.$bg};
+  border: 2px solid ${theme.bg};
+  z-index: 2;
+`;
+
+const ActionBtn = styled.button`
+  text-align: left;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid ${(p) => (p.$armed ? theme.accent : "#3a4260")};
+  background: ${(p) => (p.$armed ? "#2a2414" : theme.panelDark)};
+  color: ${theme.text};
+  font-size: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  span.chosen {
+    color: ${theme.green};
+    font-size: 14px;
+  }
+  span.none {
+    color: ${theme.muted};
+    font-size: 14px;
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+`;
+
+const NightScene = styled.div`
+  flex: 1;
+  min-height: 150px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #0b0f1d 0%, #151a2e 70%, #1b2036 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 12px;
+  color: ${theme.muted};
+  font-size: 15px;
+  .cat {
+    font-size: 54px;
+    line-height: 1;
+  }
+  .roof {
+    width: 70%;
+    height: 10px;
+    background: #0a0c16;
+    border-radius: 6px 6px 0 0;
+  }
 `;
 
 const Actions = styled(Panel)`
@@ -283,9 +351,14 @@ function hint(play, me) {
   if (!me?.alive) return "Ви вибули з гри. Ви спостерігаєте за грою зі свого місця.";
   switch (play.phase) {
     case "night":
-      return me.role === "civilian" || me.role === "mayor"
-        ? "Місто спить. Ви спите разом із містом."
-        : "Нічні дії ролей з'являться на наступному кроці.";
+      if (play.day === 1) {
+        return isMafiaRole(me.role)
+          ? "Ознайомча ніч: познайомтесь з командою мафії. Дій цієї ночі немає."
+          : "Ознайомча ніч. Місто спить.";
+      }
+      return "";
+    case "lastword":
+      return "Звучить прощальне слово.";
     case "speech":
       return "Йдуть промови. Кнопка «взяти слово» та висування з'являться на наступному кроці.";
     case "voting":
@@ -294,6 +367,16 @@ function hint(play, me) {
       return "Очікуйте наступної фази.";
   }
 }
+
+const SOUND_FOR_KIND = {
+  shot: "shot",
+  knife: "knife",
+  check: "check",
+  boss_check: "check",
+  heal: "heal",
+  protect: "protect",
+  mark: "select",
+};
 
 export default function GameScreen({ game, onChanged }) {
   const play = game.play;
@@ -310,7 +393,51 @@ export default function GameScreen({ game, onChanged }) {
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
   const speaker =
-    play.phase === "speech" && play.phaseData ? play.phaseData.order[play.phaseData.idx] : null;
+    (play.phase === "speech" || play.phase === "lastword") && play.phaseData
+      ? play.phaseData.order[play.phaseData.idx]
+      : null;
+
+  // ---- нічні дії ----
+  const night = play.night;
+  const [armed, setArmed] = useState(null); // який вид дії зараз "тримаємо" для вибору цілі
+  useEffect(() => {
+    if (!night?.open) setArmed(null);
+  }, [night?.open, play.phase]);
+
+  const marks = {}; // номер -> [{ kind }]
+  const addMark = (seat, kind) => {
+    if (seat == null) return;
+    (marks[seat] = marks[seat] || []).push(kind);
+  };
+  if (night) {
+    for (const [kind, seat] of Object.entries(night.mine || {})) addMark(seat, kind);
+    for (const t of night.team || []) addMark(t.targetSeat, t.kind);
+  }
+
+  function canPick(p) {
+    if (!armed || !night?.open || !p.alive) return false;
+    const meta = ACTION_KINDS[armed];
+    if (!meta.self && p.isMe) return false;
+    if (meta.noRepeat && night.blocked?.[armed] === p.seat) return false;
+    return true;
+  }
+
+  async function pick(p) {
+    if (!canPick(p)) return;
+    const same = night.mine?.[armed] === p.seat;
+    const kind = armed;
+    setBusy(true);
+    setError("");
+    try {
+      await post("/api/game/action", { kind, targetSeat: same ? null : p.seat });
+      playSound(same ? "select" : SOUND_FOR_KIND[kind] || "select");
+      setArmed(null);
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+    onChanged();
+  }
 
   const n = play.players.length;
   const perRow = n <= 10 ? n : Math.ceil(n / 2);
@@ -394,7 +521,7 @@ export default function GameScreen({ game, onChanged }) {
     );
   }
 
-  const teammates = play.players.filter((p) => !p.isMe && p.role && (p.role === "boss" || p.role === "mafia"));
+  const teammates = play.players.filter((p) => !p.isMe && p.alive && isMafiaRole(p.role));
 
   return (
     <Screen>
@@ -405,12 +532,22 @@ export default function GameScreen({ game, onChanged }) {
           const fill = p.isMe ? "#3a3220" : mate ? "#3a2326" : "#2b3148";
           const stroke = p.isMe ? theme.accent : mate ? "#c0544f" : "#3a4260";
           return (
-            <Cell key={p.seat} $out={out}>
+            <Cell
+              key={p.seat}
+              $out={out}
+              onClick={() => pick(p)}
+              style={canPick(p) ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : undefined}
+            >
               <Nick title={p.login}>{p.login}</Nick>
               <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
               <Icon $me={p.isMe} $mate={mate} $compact={n > 10}>
                 <Silhouette fill={fill} stroke={stroke} />
                 {(p.isMe || mate) && p.role && <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>}
+                {(marks[p.seat] || []).map((kind, i) => (
+                  <MarkBadge key={kind + i} $i={i} $bg={ACTION_KINDS[kind].color} title={ACTION_KINDS[kind].label}>
+                    {ACTION_KINDS[kind].mark}
+                  </MarkBadge>
+                ))}
                 {out && <Badge $bg="#5a2a2a">✕</Badge>}
                 {!out && speaker === p.seat && <Badge $bg="#2a4a3a">🎤</Badge>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
@@ -430,7 +567,45 @@ export default function GameScreen({ game, onChanged }) {
         </RoleBox>
         <Actions>
           <div style={{ color: theme.muted, fontSize: 13 }}>Ваші доступні дії</div>
-          <div>{hint(play, me)}</div>
+          {night?.kinds?.length > 0 && night.open ? (
+            <>
+              {night.kinds.map((kind) => {
+                const chosen = night.mine?.[kind];
+                return (
+                  <ActionBtn
+                    key={kind}
+                    $armed={armed === kind}
+                    disabled={busy}
+                    onClick={() => setArmed(armed === kind ? null : kind)}
+                  >
+                    <span>
+                      {ACTION_KINDS[kind].mark} {ACTION_KINDS[kind].label}
+                    </span>
+                    {chosen != null ? (
+                      <span className="chosen">Обрано: №{fmtSeat(chosen)}</span>
+                    ) : (
+                      <span className="none">не обрано</span>
+                    )}
+                  </ActionBtn>
+                );
+              })}
+              <div style={{ color: theme.muted, fontSize: 13 }}>
+                {armed
+                  ? "Натисніть на гравця зверху. Натиснути на обраного ще раз — скасувати вибір."
+                  : "Оберіть дію, потім гравця. Вибір можна змінити до кінця ночі; не обрали — дію пропущено."}
+              </div>
+            </>
+          ) : play.phase === "night" && me?.alive && play.day >= 2 ? (
+            <NightScene>
+              <span style={{ fontSize: 28 }}>🌙</span>
+              <span>Місто спить…</span>
+              <span className="cat">🐈‍⬛</span>
+              <div className="roof" />
+            </NightScene>
+          ) : (
+            <div>{hint(play, me)}</div>
+          )}
+          {error && <ErrorText>{error}</ErrorText>}
           {teammates.length > 0 && (
             <div style={{ color: theme.muted, fontSize: 14 }}>
               Команда мафії:{" "}

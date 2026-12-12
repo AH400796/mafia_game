@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { users, games, gamePlayers, appSettings } from "../db/schema";
 import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
+import { botsAct } from "./night";
 import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS } from "./gameConfig";
 
 function isUniqueViolation(e) {
@@ -86,6 +87,8 @@ export async function getLobbyState(db, userId) {
     }
     if (mine.status === "active") {
       await advanceIfDue(db, mine.gameId);
+      const [cur] = await db.select().from(games).where(eq(games.id, mine.gameId));
+      if (cur) await botsAct(db, cur);
       game.play = await getGameView(db, mine.gameId, userId);
     }
     return { waiting: false, invitation: null, game };

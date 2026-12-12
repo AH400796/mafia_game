@@ -64,6 +64,7 @@ export const gamePlayers = pgTable(
     seat: integer("seat"), // випадковий номер 1..N (після старту гри)
     alive: boolean("alive").notNull().default(true),
     paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
+    canCheck: boolean("can_check").notNull().default(true), // Бос: чи може перевіряти шерифа (новобраний Бос — ні)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -94,4 +95,21 @@ export const gameEvents = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("game_events_game").on(t.gameId, t.id)]
+);
+
+// Нічні дії: один рядок на (гра, ніч, гравець, вид дії). Відсутність рядка = дію пропущено.
+export const nightActions = pgTable(
+  "night_actions",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id),
+    night: integer("night").notNull(),
+    actorId: integer("actor_id").notNull(),
+    kind: varchar("kind", { length: 12 }).notNull(), // mark | shot | boss_check | knife | heal | check | protect
+    targetId: integer("target_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [unique("night_actions_unique").on(t.gameId, t.night, t.actorId, t.kind)]
 );

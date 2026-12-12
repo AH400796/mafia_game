@@ -102,7 +102,30 @@ export const PHASE_INFO = {
   news: { title: "Ранкові новини", period: "day", sub: "Що сталося вночі", until: "До обговорень" },
   prep_talk: { title: "Приготуйтесь до обговорень", period: "day", sub: "Скоро почнуться промови" },
   speech: { title: "Промови", period: "day", sub: "Говорить гравець", until: "Кінець промови" },
+  lastword: { title: "Прощальне слово", period: "day", sub: "Говорить гравець", until: "Кінець слова" },
   discussion: { title: "Загальне обговорення", period: "day", sub: "Версії, питання, дискусія", until: "До голосування" },
   prep_vote: { title: "Приготуйтесь до голосування", period: "day", sub: "Скоро голосування" },
   voting: { title: "Голосування", period: "day", sub: "Відкрите голосування", until: "До кінця голосування" },
 };
+
+// Нічні дії: назва кнопки, чи можна обрати себе, чи не можна обирати того ж двічі поспіль, позначка на іконці.
+export const ACTION_KINDS = {
+  mark: { label: "Позначити ціль", self: false, noRepeat: false, mark: "⌖", color: "#c0544f" },
+  shot: { label: "Нічний постріл", self: false, noRepeat: false, mark: "🎯", color: "#8a3030" },
+  boss_check: { label: "Перевірка на шерифа", self: false, noRepeat: false, mark: "🔍", color: "#3a4a7a" },
+  knife: { label: "Нічна жертва", self: true, noRepeat: false, mark: "🔪", color: "#6a3a5a" },
+  heal: { label: "Пацієнт", self: true, noRepeat: true, mark: "✚", color: "#2a6a4a" },
+  check: { label: "Перевірка", self: false, noRepeat: false, mark: "🔍", color: "#3a4a7a" },
+  protect: { label: "Підзахисний", self: true, noRepeat: true, mark: "🛡", color: "#4a5a2a" },
+};
+
+export const ROLE_ACTIONS = {
+  boss: ["shot", "boss_check"],
+  mafia: ["mark"],
+  maniac: ["knife"],
+  doctor: ["heal"],
+  sheriff: ["check"],
+  lawyer: ["protect"],
+};
+
+export const isMafiaRole = (r) => r === "boss" || r === "mafia";
