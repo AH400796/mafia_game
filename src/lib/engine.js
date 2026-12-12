@@ -6,6 +6,9 @@ import { fmtSeat, ROLE_NAMES, PHASE_INFO } from "./gameConfig";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
 
+// Обговорення першого (ознайомчого) дня: окреме налаштування, за замовчуванням 60% звичайного.
+export const firstDayDiscussion = (t) => t.firstDayDiscussion ?? Math.round(t.discussion * 0.6);
+
 // Порядок промов: починає гравець з номером, що дорівнює дню (по колу), далі за зростанням номерів.
 export function speechOrder(day, aliveSeats, totalPlayers) {
   const sorted = [...aliveSeats].sort((a, b) => a - b);
@@ -33,7 +36,7 @@ export function phaseSeconds(g) {
     case "speech":
       return t.speech;
     case "discussion":
-      return t.discussion;
+      return g.day === 1 ? firstDayDiscussion(t) : t.discussion;
     case "voting":
       return t.voting;
     default:
@@ -67,13 +70,22 @@ export function computeNext(g, aliveSeats, totalPlayers) {
         events: [
           ev("Настав ранок.", "day"),
           ...(day === 1
-            ? [ev("Ознайомчий день: кожен говорить по черзі, висування й голосування немає.", "day")]
+            ? [ev("Ознайомчий день: одне загальне обговорення, без промов, висування й голосування.", "day")]
             : []),
         ],
       };
     case "news":
       return { phase: "prep_talk", day, data: null, seconds: t.warning, events: [] };
     case "prep_talk": {
+      if (day === 1) {
+        return {
+          phase: "discussion",
+          day,
+          data: null,
+          seconds: firstDayDiscussion(t),
+          events: [ev("Починається загальне обговорення.", "day")],
+        };
+      }
       const order = speechOrder(day, aliveSeats, totalPlayers);
       return {
         phase: "speech",
@@ -94,15 +106,6 @@ export function computeNext(g, aliveSeats, totalPlayers) {
           events: [ev(`Слово надається гравцю ${seatTag(order[idx + 1])}.`, "day")],
         };
       }
-      if (day === 1) {
-        return {
-          phase: "prep_night",
-          day: day + 1,
-          data: null,
-          seconds: t.warning,
-          events: [ev("Місто засинає.", "night", day + 1)],
-        };
-      }
       return {
         phase: "discussion",
         day,
@@ -112,6 +115,15 @@ export function computeNext(g, aliveSeats, totalPlayers) {
       };
     }
     case "discussion":
+      if (day === 1) {
+        return {
+          phase: "prep_night",
+          day: day + 1,
+          data: null,
+          seconds: t.warning,
+          events: [ev("Місто засинає.", "night", day + 1)],
+        };
+      }
       return { phase: "prep_vote", day, data: null, seconds: t.warning, events: [] };
     case "prep_vote":
       return {

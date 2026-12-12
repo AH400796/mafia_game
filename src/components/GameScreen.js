@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
+import { play as playSound } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, fmtSeat } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
@@ -197,11 +198,28 @@ const PhaseBox = styled(Panel)`
   text-align: center;
 `;
 
+const blink = keyframes`
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+`;
+
 const Timer = styled.div`
   font-size: 44px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: ${(p) => (p.$low ? theme.red : theme.text)};
+  animation: ${(p) => (p.$low ? blink : "none")} 1s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
+
+const PhaseHead = styled.div`
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
 `;
 
 const Bar = styled.div`
@@ -297,6 +315,34 @@ export default function GameScreen({ game, onChanged }) {
   const n = play.players.length;
   const perRow = n <= 10 ? n : Math.ceil(n / 2);
 
+  // ---- звуки ----
+  const prevPhase = useRef(null);
+  const lastTick = useRef(null);
+  useEffect(() => {
+    const key = `${play.phase}:${play.day}:${play.phaseData ? play.phaseData.idx : ""}`;
+    if (prevPhase.current === null) {
+      if (play.phase === "prep_night" && play.day === 1) playSound("start");
+    } else if (prevPhase.current !== key) {
+      if (play.phase === "prep_night") playSound("owl");
+      else if (play.phase === "prep_morning") playSound("rooster");
+      else if (play.phase === "news") playSound("news");
+      else if (play.phase === "voting") playSound("vote");
+      else if (play.phase === "speech" && speaker === me?.seat) playSound("floor");
+    }
+    prevPhase.current = key;
+    lastTick.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play.phase, play.day, play.phaseData?.idx]);
+
+  const secLeft = Math.ceil(left / 1000);
+  useEffect(() => {
+    if (play.paused || (play.phaseSeconds || 0) <= 10) return;
+    if (secLeft >= 1 && secLeft <= 5 && lastTick.current !== secLeft) {
+      lastTick.current = secLeft;
+      playSound("tick");
+    }
+  }, [secLeft, play.paused, play.phaseSeconds]);
+
   const iAmPaused = play.players.find((p) => p.isMe)?.paused;
   const pausedList = play.players.filter((p) => p.paused).map((p) => `№${fmtSeat(p.seat)}`);
 
@@ -351,6 +397,7 @@ export default function GameScreen({ game, onChanged }) {
           return (
             <Cell key={p.seat} $out={out}>
               <Nick title={p.login}>{p.login}</Nick>
+              <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
               <Icon $me={p.isMe} $mate={mate} $compact={n > 10}>
                 <Silhouette fill={fill} stroke={stroke} />
                 {(p.isMe || mate) && p.role && <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>}
@@ -358,7 +405,6 @@ export default function GameScreen({ game, onChanged }) {
                 {!out && speaker === p.seat && <Badge $bg="#2a4a3a">🎤</Badge>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
               </Icon>
-              <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
             </Cell>
           );
         })}
@@ -401,11 +447,15 @@ export default function GameScreen({ game, onChanged }) {
         </LogBox>
 
         <PhaseBox>
-          <MoonSun period={info.period} />
-          <div style={{ color: theme.muted, fontSize: 13 }}>Фаза доби</div>
-          <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 26 }}>
-            {info.period === "night" ? "Ніч" : "День"} {play.day}
-          </div>
+          <PhaseHead>
+            <div>
+              <div style={{ color: theme.muted, fontSize: 13 }}>Фаза доби</div>
+              <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 28 }}>
+                {info.period === "night" ? "Ніч" : "День"} {play.day}
+              </div>
+            </div>
+            <MoonSun period={info.period} />
+          </PhaseHead>
           <div style={{ fontSize: 15 }}>{info.title}</div>
           <div style={{ color: theme.muted, fontSize: 13 }}>
             {speaker ? `${info.sub} №${fmtSeat(speaker)}` : info.sub}

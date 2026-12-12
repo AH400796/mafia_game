@@ -9,6 +9,7 @@ export const TIMER_DEFS = [
   { key: "takeFloor", label: "Час на кнопку «взяти слово»", def: 10, min: 5, max: 30 },
   { key: "speech", label: "Промова", def: 60, min: 15, max: 180 },
   { key: "discussion", label: "Загальне обговорення", def: 180, min: 30, max: 600 },
+  { key: "firstDayDiscussion", label: "Обговорення першого дня", def: 108, min: 20, max: 360 },
   { key: "voting", label: "Голосування", def: 30, min: 15, max: 120 },
 ];
 

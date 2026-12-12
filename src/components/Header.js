@@ -7,6 +7,7 @@ import { theme } from "@/lib/theme";
 import useSWR from "swr";
 import { fetcher } from "@/lib/api";
 import AuthModal from "./AuthModal";
+import SettingsModal from "./SettingsModal";
 import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
 
 const Bar = styled.header`
@@ -42,6 +43,12 @@ const UserInfo = styled.div`
   font-size: 15px;
 `;
 
+const BtnColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+
 const Btn = styled.button`
   background: ${(p) => (p.$primary ? theme.accent : "transparent")};
   color: ${(p) => (p.$primary ? "#12141c" : theme.accent)};
@@ -56,6 +63,7 @@ export default function Header({ user = null }) {
   const router = useRouter();
   const [modal, setModal] = useState(null); // null | "login" | "register"
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { data } = useSWR(user ? "/api/lobby/state" : null, fetcher);
   const inGame = data?.game?.status === "active";
   const art = "/header/header-art";
@@ -78,7 +86,10 @@ export default function Header({ user = null }) {
                 <strong>{user.login}</strong>
                 <span>ID {String(user.id).padStart(6, "0")}</span>
               </UserInfo>
-              <Btn onClick={() => (inGame ? setConfirmLogout(true) : logout())}>Вихід</Btn>
+              <BtnColumn>
+                <Btn onClick={() => setSettingsOpen(true)}>Налаштування</Btn>
+                <Btn onClick={() => (inGame ? setConfirmLogout(true) : logout())}>Вихід</Btn>
+              </BtnColumn>
             </>
           ) : (
             <>
@@ -90,6 +101,13 @@ export default function Header({ user = null }) {
           )}
         </Right>
       </Bar>
+      {settingsOpen && user && (
+        <SettingsModal
+          user={user}
+          onClose={() => setSettingsOpen(false)}
+          onNameChanged={() => router.refresh()}
+        />
+      )}
       {confirmLogout && (
         <Overlay>
           <Dialog>

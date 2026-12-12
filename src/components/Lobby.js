@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import styled from "styled-components";
 import { fetcher, post } from "@/lib/api";
 import { theme } from "@/lib/theme";
 import { ErrorText } from "./ui";
+import { play as playSound } from "@/lib/sound";
 import InvitePopup from "./InvitePopup";
 import WaitingRoom from "./WaitingRoom";
 import CreateGame from "./CreateGame";
@@ -75,6 +76,13 @@ export default function Lobby() {
     setBusy(false);
     mutate();
   }
+
+  const invId = data?.invitation?.gameId ?? null;
+  const prevInv = useRef(null);
+  useEffect(() => {
+    if (invId && invId !== prevInv.current) playSound("invite");
+    prevInv.current = invId;
+  }, [invId]);
 
   if (!data) return null;
 
