@@ -1,6 +1,6 @@
 // Логіка лобі. Усі функції приймають db першим аргументом (так їх легко тестувати).
 import { randomInt } from "node:crypto";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { users, games, gamePlayers, appSettings } from "../db/schema";
 import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
 import { botsAct } from "./night";
@@ -28,6 +28,23 @@ async function getActiveGame(db, userId) {
     .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true)))
     .limit(1);
   return row || null;
+}
+
+// Ігри, де лишились самі боти (люди вийшли), закриваємо — боти знову вільні.
+async function releaseBotOnlyGames(db) {
+  const rows = await db
+    .select({ gameId: gamePlayers.gameId, isBot: users.isBot })
+    .from(gamePlayers)
+    .innerJoin(users, eq(users.id, gamePlayers.userId))
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(eq(gamePlayers.active, true), inArray(games.status, ["lobby", "active"])));
+  const hasHuman = new Map();
+  for (const r of rows) hasHuman.set(r.gameId, hasHuman.get(r.gameId) || !r.isBot);
+  for (const [gameId, human] of hasHuman) {
+    if (human) continue;
+    await db.update(games).set({ status: "cancelled" }).where(eq(games.id, gameId));
+    await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.gameId, gameId));
+  }
 }
 
 // Список гравців для творця: статус кожного щодо цієї гри.
@@ -222,12 +239,14 @@ export async function leaveGame(db, userId) {
   if (mine.status === "active") {
     await playerLeftGame(db, mine.gameId, userId);
     const left = await db
-      .select({ id: gamePlayers.id })
+      .select({ isBot: users.isBot })
       .from(gamePlayers)
-      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.active, true)))
-      .limit(1);
-    if (!left.length) {
+      .innerJoin(users, eq(users.id, gamePlayers.userId))
+      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.active, true)));
+    if (!left.some((r) => !r.isBot)) {
+      // людей не лишилось (можливо, самі боти) — гру закрито, боти вільні
       await db.update(games).set({ status: "cancelled" }).where(eq(games.id, mine.gameId));
+      await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.gameId, mine.gameId));
     }
   }
   return { ok: true };
@@ -366,6 +385,7 @@ export async function addBots(db, creatorId, count) {
   const want = Math.min(Math.max(0, Math.floor(Number(count) || 0)), room);
   if (want <= 0) return { error: "Немає місця для ботів", status: 400 };
 
+  await releaseBotOnlyGames(db);
   // створюємо потрібну кількість ботів (BOT_01, BOT_02, ...), якщо їх ще немає
   const existing = await db.select().from(users).where(eq(users.isBot, true));
   const byLogin = new Map(existing.map((b) => [b.login, b]));
@@ -392,6 +412,7 @@ export async function addBots(db, creatorId, count) {
       if (!isUniqueViolation(e)) throw e;
     }
   }
+  if (added === 0) return { error: "Немає вільних ботів", status: 409 };
   return { ok: true, added };
 }
 
