@@ -64,7 +64,7 @@ const SYNTH = {
   news: [[660, 1.2, "sine", 0.5, 0, 0], [990, 1.0, "sine", 0.25, 0, 0]],
   floor: [[880, 0.25, "sine", 0.5, 0, 0], [1320, 0.35, "sine", 0.4, 0, 0.15]],
   vote: [[140, 0.18, "square", 0.5, -60, 0], [140, 0.22, "square", 0.5, -60, 0.28]],
-  tick: [[1300, 0.05, "square", 0.18, 0, 0]],
+  tick: [0, 1, 2, 3, 4].map((at) => [1300, 0.05, "square", 0.18, 0, at]),
   invite: [[740, 0.18, "sine", 0.5, 0, 0], [988, 0.3, "sine", 0.5, 0, 0.18]],
   start: [[392, 0.18, "triangle", 0.5, 0, 0], [494, 0.18, "triangle", 0.5, 0, 0.18], [587, 0.4, "triangle", 0.5, 0, 0.36]],
   gallows: [[90, 0.5, "sawtooth", 0.5, -40, 0]],
@@ -78,12 +78,17 @@ const SYNTH = {
   protect: [[330, 0.5, "triangle", 0.4, 110, 0]],
 };
 
-function synth(name, volume) {
+const activeSynth = new Map(); // ім'я -> осцилятори, які зараз грають
+
+function synth(name, volume, offset = 0) {
   const c = audioCtx();
   const notes = SYNTH[name];
   if (!c || !notes) return;
-  const t0 = c.currentTime;
+  const t0 = c.currentTime - offset;
+  const list = [];
+  activeSynth.set(name, list);
   for (const [freq, dur, type, gain, slide, at] of notes) {
+    if (at < offset - 0.01) continue; // ця нота вже "відіграла" до паузи
     const o = c.createOscillator();
     const g = c.createGain();
     o.type = type;
@@ -96,6 +101,7 @@ function synth(name, volume) {
     o.connect(g).connect(c.destination);
     o.start(t0 + at);
     o.stop(t0 + at + dur + 0.05);
+    list.push(o);
   }
 }
 
@@ -113,7 +119,10 @@ async function hasFile(name) {
   return fileExists.get(name);
 }
 
-export async function play(name) {
+const playing = new Map(); // ім'я -> Audio, що зараз грає
+
+// offset (с) — почати не з початку (потрібно після паузи).
+export async function play(name, { offset = 0 } = {}) {
   if (typeof window === "undefined" || isMuted()) return;
   const volume = getVolume();
   if (volume <= 0) return;
@@ -121,11 +130,28 @@ export async function play(name) {
     if (await hasFile(name)) {
       const a = new Audio(`/sounds/${name}.mp3`);
       a.volume = volume;
+      if (offset > 0) a.currentTime = offset;
+      playing.set(name, a);
       await a.play();
     } else {
-      synth(name, volume);
+      synth(name, volume, offset);
     }
   } catch {
     // автозапуск заблоковано браузером — мовчки пропускаємо
   }
+}
+
+// Зупинити звук, що грає (наприклад, п'ятисекундний "тік" на паузі).
+export function stop(name) {
+  const a = playing.get(name);
+  if (a) {
+    a.pause();
+    playing.delete(name);
+  }
+  for (const o of activeSynth.get(name) || []) {
+    try {
+      o.stop();
+    } catch {}
+  }
+  activeSynth.delete(name);
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
-import { play as playSound } from "@/lib/sound";
+import { play as playSound, stop as stopSound } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, fmtSeat } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
@@ -317,7 +317,7 @@ export default function GameScreen({ game, onChanged }) {
 
   // ---- звуки ----
   const prevPhase = useRef(null);
-  const lastTick = useRef(null);
+  const tickPlaying = useRef(false);
   useEffect(() => {
     const key = `${play.phase}:${play.day}:${play.phaseData ? play.phaseData.idx : ""}`;
     if (prevPhase.current === null) {
@@ -330,18 +330,28 @@ export default function GameScreen({ game, onChanged }) {
       else if (play.phase === "speech" && speaker === me?.seat) playSound("floor");
     }
     prevPhase.current = key;
-    lastTick.current = null;
+    stopSound("tick");
+    tickPlaying.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play.phase, play.day, play.phaseData?.idx]);
 
+  // tick.mp3 — готовий 5-секундний уривок: запускаємо один раз, коли лишилось 5 с
+  // (на паузі зупиняємо, після паузи продовжуємо з потрібного місця)
   const secLeft = Math.ceil(left / 1000);
   useEffect(() => {
-    if (play.paused || (play.phaseSeconds || 0) <= 10) return;
-    if (secLeft >= 1 && secLeft <= 5 && lastTick.current !== secLeft) {
-      lastTick.current = secLeft;
-      playSound("tick");
+    if ((play.phaseSeconds || 0) <= 10) return;
+    if (play.paused) {
+      stopSound("tick");
+      tickPlaying.current = false;
+      return;
     }
+    if (secLeft >= 1 && secLeft <= 5 && !tickPlaying.current) {
+      tickPlaying.current = true;
+      playSound("tick", { offset: Math.max(0, 5 - left / 1000) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secLeft, play.paused, play.phaseSeconds]);
+  useEffect(() => () => stopSound("tick"), []);
 
   const iAmPaused = play.players.find((p) => p.isMe)?.paused;
   const pausedList = play.players.filter((p) => p.paused).map((p) => `№${fmtSeat(p.seat)}`);
