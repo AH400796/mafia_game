@@ -46,7 +46,6 @@ const Icon = styled.div`
   position: relative;
   width: ${(p) => (p.$compact ? "116px" : "144px")};
   height: ${(p) => (p.$compact ? "134px" : "166px")};
-  padding-bottom: 6px;
   border-radius: 12px;
   display: flex;
   align-items: flex-end;
@@ -56,6 +55,7 @@ const Icon = styled.div`
   svg {
     height: ${(p) => (p.$compact ? "120px" : "150px")}; /* висота силуету */
     width: auto;
+    margin-bottom: 6px;
   }
 `;
 
@@ -105,6 +105,32 @@ function Silhouette({ fill, stroke }) {
   );
 }
 
+// Вміст іконки гравця: силует / портрет ролі (свій і товаришів по мафії) / перевертання після гри
+function PlayerFace({ p, known, finished, revealed, flipIndex, fill, stroke }) {
+  const has = useHasPortrait(p.role);
+  const sil = <Silhouette fill={fill} stroke={stroke} />;
+  if (known && p.role) {
+    if (has) return <RolePortrait role={p.role} />;
+    return (
+      <>
+        {sil}
+        <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>
+      </>
+    );
+  }
+  if (finished && p.role) {
+    return (
+      <FlipCard $flipped={revealed} $delay={flipIndex * 0.8}>
+        <div className="face front">{sil}</div>
+        <div className="face back">
+          <RolePortrait role={p.role} />
+        </div>
+      </FlipCard>
+    );
+  }
+  return sil;
+}
+
 /* ---------- середина ---------- */
 const Middle = styled.section`
   display: flex;
@@ -129,10 +155,98 @@ const RoleBox = styled(Panel)`
   text-align: center;
 `;
 
+// Чи є файл портрета ролі: /public/roles/<роль>.png (кеш, щоб не питати багато разів)
+const portraitCache = new Map();
+function useHasPortrait(role) {
+  const [has, setHas] = useState(role ? portraitCache.get(role) : undefined);
+  useEffect(() => {
+    if (!role) return;
+    if (portraitCache.has(role)) {
+      setHas(portraitCache.get(role));
+      return;
+    }
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      portraitCache.set(role, true);
+      alive && setHas(true);
+    };
+    img.onerror = () => {
+      portraitCache.set(role, false);
+      alive && setHas(false);
+    };
+    img.src = `/roles/${role}.png`;
+    return () => {
+      alive = false;
+    };
+  }, [role]);
+  return !!has;
+}
+
+// Жовта картка з портретом ролі (або з назвою ролі, якщо портрет ще не намальований)
+const PortraitCard = styled.div`
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  background: ${theme.accent};
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  color: #17130a;
+  font-family: var(--font-playfair), serif;
+  text-align: center;
+  img {
+    width: 92%;
+    height: 94%;
+    object-fit: contain;
+    object-position: center bottom;
+  }
+  span {
+    align-self: center;
+    padding: 6px;
+    font-size: 20px;
+  }
+`;
+
+function RolePortrait({ role }) {
+  const has = useHasPortrait(role);
+  return (
+    <PortraitCard>
+      {has ? <img src={`/roles/${role}.png`} alt={ROLE_NAMES[role]} /> : <span>{ROLE_NAMES[role]}</span>}
+    </PortraitCard>
+  );
+}
+
+// Картка, що перевертається (як карта) на 180° і відкриває роль наприкінці гри
+const FlipCard = styled.div`
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.7s ease-in-out ${(p) => p.$delay}s;
+  transform: rotateY(${(p) => (p.$flipped ? 180 : 0)}deg);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+  .face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .back {
+    transform: rotateY(180deg);
+  }
+`;
+
 const Portrait = styled.div`
   width: 130px;
   height: 150px;
-  border: 1px dashed #3a4260;
+  border: none;
   border-radius: 10px;
   background: ${theme.panelDark};
   color: ${theme.muted};
@@ -718,6 +832,19 @@ export default function GameScreen({ game, onChanged }) {
       : iWon
         ? "Ви перемогли!"
         : "Ви програли.";
+  // розкриття карт: після кінця гри іконки по черзі перевертаються з №1 до останнього
+  const [revealed, setRevealed] = useState(!!play.finished);
+  useEffect(() => {
+    if (!play.finished || revealed) return;
+    const t = setTimeout(() => setRevealed(true), 1500);
+    return () => clearTimeout(t);
+  }, [play.finished, revealed]);
+  const flipOrder = new Map(
+    [...play.players]
+      .filter((x) => !(x.isMe || (isMafiaRole(me?.role) && isMafiaRole(x.role))))
+      .sort((a, b) => a.seat - b.seat)
+      .map((x, i) => [x.seat, i])
+  );
   const wasFinished = useRef(play.finished);
   useEffect(() => {
     if (play.finished && !wasFinished.current) playSound(play.winner === "draw" || iWon ? "win" : "lose");
@@ -731,7 +858,7 @@ export default function GameScreen({ game, onChanged }) {
     <Screen>
       <Strip $perRow={perRow}>
         {play.players.map((p) => {
-          const mate = !p.isMe && p.role && (p.role === "boss" || p.role === "mafia");
+          const mate = !p.isMe && !!p.role && isMafiaRole(me?.role) && isMafiaRole(p.role);
           const out = !p.alive;
           const fill = p.isMe ? "#3a3220" : mate ? "#3a2326" : "#2b2e33";
           const stroke = p.isMe ? theme.accent : mate ? "#c0544f" : "#454a52";
@@ -748,8 +875,15 @@ export default function GameScreen({ game, onChanged }) {
               <Nick title={p.login}>{p.login}</Nick>
               <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
               <Icon $me={p.isMe} $mate={mate} $compact={n > 10}>
-                <Silhouette fill={fill} stroke={stroke} />
-                {(p.isMe || mate || play.finished) && p.role && <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>}
+                <PlayerFace
+                  p={p}
+                  known={p.isMe || mate}
+                  finished={play.finished}
+                  revealed={revealed}
+                  flipIndex={flipOrder.get(p.seat) ?? 0}
+                  fill={fill}
+                  stroke={stroke}
+                />
                 {(marks[p.seat] || []).map((kind, i) => (
                   <MarkBadge key={kind + i} $i={i} $bg={ACTION_KINDS[kind].color} title={ACTION_KINDS[kind].label}>
                     {ACTION_KINDS[kind].mark}
@@ -784,7 +918,9 @@ export default function GameScreen({ game, onChanged }) {
           {me?.isMayor && me.role !== "mayor" && (
             <div style={{ color: theme.accent, fontSize: 14, marginTop: -4 }}>і Мер міста</div>
           )}
-          <Portrait>портрет ролі</Portrait>
+          <Portrait>
+            {me?.role ? <RolePortrait role={me.role} /> : "портрет ролі"}
+          </Portrait>
         </RoleBox>
         <Actions>
           <div style={{ color: theme.muted, fontSize: 13 }}>{play.finished ? "Результат гри" : "Ваші доступні дії"}</div>
