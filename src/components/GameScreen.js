@@ -404,7 +404,7 @@ function hint(play, me) {
     case "speech":
       return "Йдуть промови. Слово по черзі; висувати кандидатів можна лише під час своєї промови.";
     case "voting":
-      return "Голосування з'явиться на наступному кроці.";
+      return "Відкрите голосування: оберіть одного з кандидатів. Голос можна змінити до кінця таймера.";
     default:
       return "";
   }
@@ -462,7 +462,22 @@ export default function GameScreen({ game, onChanged }) {
     for (const t of night.team || []) addMark(t.targetSeat, t.kind);
   }
 
+  const voting = play.voting;
+  async function vote(p) {
+    setBusy(true);
+    setError("");
+    try {
+      await post("/api/game/vote", { targetSeat: voting.myVote === p.seat ? null : p.seat });
+      playSound("select");
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+    onChanged();
+  }
+
   function canPick(p) {
+    if (voting?.open && !armed) return voting.nominees.includes(p.seat);
     if (armed === "nominate") return !!dayInfo?.canNominate && p.alive;
     if (!armed || !night?.open || !p.alive) return false;
     const meta = ACTION_KINDS[armed];
@@ -487,6 +502,7 @@ export default function GameScreen({ game, onChanged }) {
 
   async function pick(p) {
     if (!canPick(p)) return;
+    if (voting?.open && !armed) return vote(p);
     if (armed === "nominate") {
       await dayAction("nominate", dayInfo.myNomination === p.seat ? null : p.seat);
       setArmed(null);
@@ -522,6 +538,7 @@ export default function GameScreen({ game, onChanged }) {
       else if (play.phase === "prep_morning") playSound("rooster");
       else if (play.phase === "news") playSound("news");
       else if (play.phase === "voting") playSound("vote");
+      else if (play.phase === "lastword" && play.phaseData?.after === "vote") playSound("gallows");
       else if (play.phase === "takefloor" && speaker === me?.seat) playSound("floor");
     }
     prevPhase.current = key;
@@ -639,7 +656,12 @@ export default function GameScreen({ game, onChanged }) {
                 {out && <Badge $bg="#5a2a2a">✕</Badge>}
                 {!out && speaker === p.seat && play.phase !== "takefloor" && <Badge $bg="#2a4a3a">🎤</Badge>}
                 {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
-                {!out && nominees.includes(p.seat) && <Flag title="Висунутий кандидат">🚩</Flag>}
+                {!out && voting && voting.nominees.includes(p.seat) && (
+                  <Flag title="Голосів">
+                    {voting.voters[p.seat]?.length ?? 0}
+                  </Flag>
+                )}
+                {!out && !voting && nominees.includes(p.seat) && <Flag title="Висунутий кандидат">🚩</Flag>}
                 {!out && spokeSet.has(p.seat) && <Spoke title="Уже виступив(ла)">✓</Spoke>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
@@ -657,11 +679,36 @@ export default function GameScreen({ game, onChanged }) {
           <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 24, color: theme.accent }}>
             {ROLE_NAMES[me?.role] || "—"}
           </div>
+          {me?.isMayor && me.role !== "mayor" && (
+            <div style={{ color: theme.accent, fontSize: 14, marginTop: -4 }}>і Мер міста</div>
+          )}
           <Portrait>портрет ролі</Portrait>
         </RoleBox>
         <Actions>
           <div style={{ color: theme.muted, fontSize: 13 }}>Ваші доступні дії</div>
-          {dayInfo?.canTake ? (
+          {voting?.open ? (
+            <>
+              {voting.nominees.map((s) => {
+                const pl = play.players.find((x) => x.seat === s);
+                const vs = voting.voters[s] || [];
+                return (
+                  <ActionBtn key={s} $armed={voting.myVote === s} disabled={busy} onClick={() => vote({ seat: s })}>
+                    <span>
+                      🗳 №{fmtSeat(s)} · {pl?.login}
+                    </span>
+                    <span className="chosen">
+                      {vs.length} гол.{vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}
+                    </span>
+                  </ActionBtn>
+                );
+              })}
+              <div style={{ color: theme.muted, fontSize: 13 }}>
+                {voting.myVote != null
+                  ? "Ваш голос враховано. Натисніть на обраного ще раз — зняти голос, або на іншого — змінити."
+                  : "Оберіть кандидата. Не проголосували — голос пропущено."}
+              </div>
+            </>
+          ) : dayInfo?.canTake ? (
             <>
               <ActionBtn $armed disabled={busy} onClick={() => dayAction("take_floor")}>
                 <span>🎤 Взяти слово</span>

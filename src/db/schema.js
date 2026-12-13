@@ -65,6 +65,7 @@ export const gamePlayers = pgTable(
     seat: integer("seat"), // випадковий номер 1..N (після старту гри)
     alive: boolean("alive").notNull().default(true),
     paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
+    isMayor: boolean("is_mayor").notNull().default(false), // таємний титул мера (може лежати поверх будь-якої мирної ролі)
     canCheck: boolean("can_check").notNull().default(true), // Бос: чи може перевіряти шерифа (новобраний Бос — ні)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -110,6 +111,20 @@ export const nominations = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [unique().on(t.gameId, t.day, t.nominatorId)]
+);
+
+// Голоси на шибениці: один голос на гравця за день (можна змінити до кінця голосування)
+export const votes = pgTable(
+  "votes",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id").notNull().references(() => games.id),
+    day: integer("day").notNull(),
+    voterId: integer("voter_id").notNull().references(() => users.id),
+    targetId: integer("target_id").notNull().references(() => users.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [unique().on(t.gameId, t.day, t.voterId)]
 );
 
 // Нічні дії: один рядок на (гра, ніч, гравець, вид дії). Відсутність рядка = дію пропущено.

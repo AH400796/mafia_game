@@ -1,0 +1,167 @@
+// Голосування на шибениці: відкрите, серед висунутих. Без імпорту з engine.js (щоб не було циклу).
+import { and, eq } from "drizzle-orm";
+import { games, gamePlayers, gameEvents, nominations, votes, nightActions, users } from "../db/schema";
+import { fmtSeat } from "./gameConfig";
+
+const tag = (n) => `№${fmtSeat(n)}`;
+
+// Номери живих висунутих за день (для початку голосування).
+export async function loadNominees(db, g) {
+  const noms = await db
+    .select({ targetId: nominations.targetId })
+    .from(nominations)
+    .where(and(eq(nominations.gameId, g.id), eq(nominations.day, g.day)));
+  if (!noms.length) return [];
+  const rows = await db
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status })
+    .from(gamePlayers)
+    .where(eq(gamePlayers.gameId, g.id));
+  const ids = new Set(noms.map((n) => n.targetId));
+  return rows
+    .filter((r) => ids.has(r.userId) && r.alive && r.status === "accepted")
+    .map((r) => r.seat)
+    .sort((a, b) => a - b);
+}
+
+// Підрахунок голосів наприкінці фази (лише читає базу; запис робить advanceIfDue).
+export async function resolveVote(db, g) {
+  const nominees = g.phaseData?.nominees || [];
+  const rows = await db
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status, isMayor: gamePlayers.isMayor })
+    .from(gamePlayers)
+    .where(eq(gamePlayers.gameId, g.id));
+  const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
+  const alive = new Set(rows.filter((r) => r.alive && r.status === "accepted").map((r) => r.userId));
+  const vs = (await db.select().from(votes).where(and(eq(votes.gameId, g.id), eq(votes.day, g.day))))
+    .filter((v) => alive.has(v.voterId) && nominees.includes(seatOf.get(v.targetId)));
+
+  const by = new Map(nominees.map((s) => [s, []])); // кандидат -> [номери тих, хто голосував]
+  for (const v of vs) by.get(seatOf.get(v.targetId)).push(seatOf.get(v.voterId));
+  for (const arr of by.values()) arr.sort((a, b) => a - b);
+
+  const events = [];
+  const total = vs.length;
+  if (!total) {
+    events.push("Ніхто не проголосував. Ніхто не страчений.");
+    return { executed: null, events };
+  }
+  const summary = [...by.entries()]
+    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .map(([s, arr]) => `${tag(s)} — ${arr.length}${arr.length ? ` (${arr.map(tag).join(", ")})` : ""}`)
+    .join("; ");
+  events.push(`Підсумки голосування: ${summary}.`);
+
+  const max = Math.max(...[...by.values()].map((a) => a.length));
+  const leaders = [...by.entries()].filter(([, a]) => a.length === max).map(([s]) => s).sort((a, b) => a - b);
+  let candidate = null;
+  if (leaders.length === 1) {
+    candidate = leaders[0];
+  } else {
+    const list = leaders.map(tag).join(", ");
+    const mayor = rows.find((r) => r.isMayor && r.alive && r.status === "accepted");
+    const mv = mayor ? vs.find((v) => v.voterId === mayor.userId) : null;
+    const mt = mv ? seatOf.get(mv.targetId) : null;
+    if (mt != null && leaders.includes(mt)) {
+      candidate = mt;
+      events.push(`Рівність голосів між ${list}. Вирішальний голос мера віддано за ${tag(mt)}.`);
+    } else {
+      events.push(`Рівність голосів між ${list}. Ніхто не страчений.`);
+      return { executed: null, events };
+    }
+  }
+
+  // адвокат: захист, обраний минулої ночі (діє навіть якщо адвоката вже немає в живих)
+  const cand = rows.find((r) => r.seat === candidate);
+  const [prot] = await db
+    .select({ targetId: nightActions.targetId })
+    .from(nightActions)
+    .where(and(eq(nightActions.gameId, g.id), eq(nightActions.night, g.day), eq(nightActions.kind, "protect")));
+  if (prot && cand && prot.targetId === cand.userId) {
+    events.push(`Гравця ${tag(candidate)} засуджено до шибениці, але його врятував адвокат. Ніхто не страчений.`);
+    return { executed: null, events };
+  }
+  events.push(`Гравця ${tag(candidate)} засуджено до шибениці.`);
+  return { executed: candidate, events };
+}
+
+// Гравець віддає (або знімає, якщо targetSeat = null) голос.
+export async function submitVote(db, userId, targetSeat) {
+  const [row] = await db
+    .select({ gameId: games.id })
+    .from(gamePlayers)
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true), eq(games.status, "active")));
+  if (!row) return { error: "Гра не йде", status: 404 };
+  const [g] = await db.select().from(games).where(eq(games.id, row.gameId));
+  if (g.phase !== "voting") return { error: "Зараз не голосування", status: 409 };
+  if (g.pausedRemainingMs != null) return { error: "Гра на паузі", status: 409 };
+  if (g.phaseEndsAt && g.phaseEndsAt.getTime() <= Date.now()) return { error: "Час вийшов", status: 409 };
+  const players = await db
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status })
+    .from(gamePlayers)
+    .where(eq(gamePlayers.gameId, g.id));
+  const me = players.find((p) => p.userId === userId);
+  if (!me || !me.alive || me.status !== "accepted") return { error: "Ви не можете голосувати", status: 403 };
+
+  const where = and(eq(votes.gameId, g.id), eq(votes.day, g.day), eq(votes.voterId, userId));
+  const [prev] = await db.select().from(votes).where(where);
+  const ev = (text) => ({ gameId: g.id, day: g.day, period: "day", text });
+  if (targetSeat == null) {
+    if (prev) {
+      await db.delete(votes).where(where);
+      await db.insert(gameEvents).values(ev(`Гравець ${tag(me.seat)} зняв свій голос.`));
+    }
+    return { ok: true };
+  }
+  if (!(g.phaseData?.nominees || []).includes(targetSeat)) return { error: "Цього гравця не висунуто", status: 400 };
+  const target = players.find((p) => p.seat === targetSeat && p.alive && p.status === "accepted");
+  if (!target) return { error: "Цього гравця не висунуто", status: 400 };
+  if (prev?.targetId === target.userId) return { ok: true };
+  if (prev) await db.update(votes).set({ targetId: target.userId }).where(where);
+  else await db.insert(votes).values({ gameId: g.id, day: g.day, voterId: userId, targetId: target.userId });
+  const who = target.userId === userId ? "себе" : `гравця ${tag(target.seat)}`;
+  await db.insert(gameEvents).values(ev(`Гравець ${tag(me.seat)} ${prev ? "змінив голос на" : "проголосував за"} ${who}.`));
+  return { ok: true };
+}
+
+// Дані для клієнта (відкрите голосування: усі бачать, хто за кого).
+export async function getVoteView(db, g, rows, userId) {
+  if (g.phase !== "voting") return null;
+  const nominees = g.phaseData?.nominees || [];
+  const vs = await db.select().from(votes).where(and(eq(votes.gameId, g.id), eq(votes.day, g.day)));
+  const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
+  const voters = Object.fromEntries(nominees.map((s) => [s, []]));
+  let myVote = null;
+  for (const v of vs) {
+    const ts = seatOf.get(v.targetId);
+    if (voters[ts]) voters[ts].push(seatOf.get(v.voterId));
+    if (v.voterId === userId) myVote = ts ?? null;
+  }
+  for (const s of nominees) voters[s].sort((a, b) => a - b);
+  const me = rows.find((r) => r.userId === userId);
+  return {
+    open: !!me && me.alive && me.status === "accepted" && g.pausedRemainingMs == null,
+    nominees,
+    voters,
+    myVote,
+  };
+}
+
+// Боти голосують випадково, із затримкою.
+export async function botsVoteAct(db, g) {
+  if (g.phase !== "voting" || g.pausedRemainingMs != null) return;
+  const nominees = g.phaseData?.nominees || [];
+  if (!nominees.length) return;
+  const rows = await db
+    .select({ userId: gamePlayers.userId, alive: gamePlayers.alive, status: gamePlayers.status })
+    .from(gamePlayers)
+    .innerJoin(users, eq(users.id, gamePlayers.userId))
+    .where(and(eq(gamePlayers.gameId, g.id), eq(users.isBot, true)));
+  const have = new Set(
+    (await db.select({ v: votes.voterId }).from(votes).where(and(eq(votes.gameId, g.id), eq(votes.day, g.day)))).map((r) => r.v)
+  );
+  for (const b of rows) {
+    if (!b.alive || b.status !== "accepted" || have.has(b.userId) || Math.random() > 0.3) continue;
+    await submitVote(db, b.userId, nominees[Math.floor(Math.random() * nominees.length)]);
+  }
+}

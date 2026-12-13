@@ -6,6 +6,7 @@ import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
 import { botsAct } from "./night";
 import { cleanupStale } from "./presence";
 import { botsDayAct } from "./day";
+import { botsVoteAct } from "./vote";
 import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS, OFFLINE_AFTER_MS } from "./gameConfig";
 
 function isUniqueViolation(e) {
@@ -124,6 +125,7 @@ export async function getLobbyState(db, userId) {
       if (cur) {
         await botsAct(db, cur);
         await botsDayAct(db, cur);
+        await botsVoteAct(db, cur);
         await advanceIfDue(db, mine.gameId);
       }
       game.play = await getGameView(db, mine.gameId, userId);

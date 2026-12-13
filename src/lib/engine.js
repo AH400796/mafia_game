@@ -6,6 +6,7 @@ import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole, OFFLINE_AFTER_MS } from "
 import { resolveNight, applyDeaths, botsAct, allowedKinds } from "./night";
 import { nightActions } from "../db/schema";
 import { getDayView } from "./day";
+import { loadNominees, resolveVote, getVoteView } from "./vote";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
 
@@ -51,10 +52,16 @@ export function phaseSeconds(g) {
   }
 }
 
-function deathText(deaths) {
-  if (!deaths.length) return "Ніч минула спокійно. Ніхто не загинув.";
-  if (deaths.length === 1) return `Цієї ночі загинув гравець ${seatTag(deaths[0])}.`;
-  return `Цієї ночі загинули гравці ${deaths.map(seatTag).join(", ")}.`;
+// Новини ранку: хто кого вбив (мафія/маніяк), без розкриття особистостей. Про порятунок лікаря публічно не пишемо.
+function deathLines(deaths, causes) {
+  if (!deaths.length) return ["Ніч минула спокійно. Ніхто не загинув."];
+  if (!causes?.length) return deaths.map((s) => `Цієї ночі загинув гравець ${seatTag(s)}.`);
+  return causes.map((c) => {
+    const by = c.by || [];
+    if (by.includes("mafia") && by.includes("maniac")) return `Мафія і маніяк вбили гравця ${seatTag(c.seat)}.`;
+    if (by.includes("maniac")) return `Маніяк зарізав гравця ${seatTag(c.seat)}.`;
+    return `Мафія застрелила гравця ${seatTag(c.seat)}.`;
+  });
 }
 
 // Після ходу промовця: записуємо результат (spoke/skipped) і передаємо слово наступному живому.
@@ -77,7 +84,7 @@ function nextSpeaker(g, aliveSeats, t, outcome, ev) {
 }
 
 // Наступна фаза після поточної. Повертає { phase, day, data, seconds, events }.
-export function computeNext(g, aliveSeats, totalPlayers) {
+export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
   const t = g.settings.timers;
   const day = g.day;
   const ev = (text, period, d = day) => ({ text, period, day: d });
@@ -98,13 +105,13 @@ export function computeNext(g, aliveSeats, totalPlayers) {
       return {
         phase: "news",
         day,
-        data: { deaths },
+        data: { deaths, causes: g.phaseData?.causes || [] },
         seconds: t.news,
         events: [
           ev("Настав ранок.", "day"),
           ...(day === 1
             ? [ev("Ознайомчий день: одне загальне обговорення, без промов, висування й голосування.", "day")]
-            : [ev(deathText(deaths), "day")]),
+            : deathLines(deaths, g.phaseData?.causes).map((x) => ev(x, "day"))),
         ],
       };
     }
@@ -123,6 +130,15 @@ export function computeNext(g, aliveSeats, totalPlayers) {
     }
     case "lastword": {
       const { order, idx } = g.phaseData;
+      if (g.phaseData.after === "vote") {
+        return {
+          phase: "prep_night",
+          day: day + 1,
+          data: null,
+          seconds: t.warning,
+          events: [ev("Місто засинає.", "night", day + 1)],
+        };
+      }
       if (idx + 1 < order.length) {
         return {
           phase: "lastword",
@@ -169,24 +185,50 @@ export function computeNext(g, aliveSeats, totalPlayers) {
           events: [ev("Місто засинає.", "night", day + 1)],
         };
       }
-      return { phase: "prep_vote", day, data: null, seconds: t.warning, events: [] };
+      return extra.nominees?.length
+        ? {
+            phase: "prep_vote",
+            day,
+            data: { nominees: extra.nominees },
+            seconds: t.warning,
+            events: [ev(`Кандидати на шибеницю: ${extra.nominees.map(seatTag).join(", ")}.`, "day")],
+          }
+        : {
+            phase: "prep_night",
+            day: day + 1,
+            data: null,
+            seconds: t.warning,
+            events: [ev("Кандидатур не висунуто. Голосування не відбудеться.", "day"), ev("Місто засинає.", "night", day + 1)],
+          };
     case "prep_vote":
       return {
         phase: "voting",
         day,
-        data: null,
+        data: g.phaseData,
         seconds: t.voting,
         events: [ev("Починається голосування.", "day")],
       };
     case "voting":
-    default:
+    default: {
+      const vr = extra.voteResult;
+      const voteEvents = (vr?.events || []).map((x) => ev(x, "day"));
+      if (vr?.executed != null) {
+        return {
+          phase: "lastword",
+          day,
+          data: { order: [vr.executed], idx: 0, after: "vote" },
+          seconds: t.lastWord,
+          events: [...voteEvents, ev(`Прощальне слово гравця ${seatTag(vr.executed)}.`, "day")],
+        };
+      }
       return {
         phase: "prep_night",
         day: day + 1,
         data: null,
         seconds: t.warning,
-        events: [ev("Місто засинає.", "night", day + 1)],
+        events: [...voteEvents, ev("Місто засинає.", "night", day + 1)],
       };
+    }
   }
 }
 
@@ -209,12 +251,16 @@ export async function advanceIfDue(db, gameId) {
     if (!g.phaseEndsAt || g.phaseEndsAt.getTime() > Date.now()) return;
 
     const { total, alive } = await loadSeats(db, gameId);
-    const next = computeNext(g, alive, total);
+    // додаткові дані для переходу: висунуті (кінець обговорення) і результат голосування
+    const extra = {};
+    if (g.phase === "discussion" && g.day >= 2) extra.nominees = await loadNominees(db, g);
+    if (g.phase === "voting") extra.voteResult = await resolveVote(db, g);
+    const next = computeNext(g, alive, total, extra);
     // кінець ночі: рахуємо результат (запис у базу — лише після успішного переходу)
     let nightResult = null;
     if (g.phase === "night") {
       nightResult = await resolveNight(db, g);
-      next.data = { deaths: nightResult.deaths };
+      next.data = { deaths: nightResult.deaths, causes: nightResult.causes };
     }
     const endsAt = new Date(g.phaseEndsAt.getTime() + next.seconds * 1000);
 
@@ -231,18 +277,20 @@ export async function advanceIfDue(db, gameId) {
         .insert(gameEvents)
         .values(nightResult.privateEvents.map((e) => ({ gameId, day: g.day, period: "night", ...e })));
     }
-    // ранок: загиблі вибувають, при загибелі Боса призначається новий
-    let extra = [];
+    // ранок / шибениця: загиблі вибувають, при загибелі Боса чи мера призначається новий
+    let extraEvents = [];
     if (g.phase === "prep_morning") {
-      extra = await applyDeaths(db, g, g.phaseData?.deaths || []);
+      extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || []);
+    } else if (g.phase === "voting" && extra.voteResult?.executed != null) {
+      extraEvents = await applyDeaths(db, g, [extra.voteResult.executed]);
     }
     if (next.events.length) {
       await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));
     }
-    if (extra.length) {
+    if (extraEvents.length) {
       await db
         .insert(gameEvents)
-        .values(extra.map((e) => ({ gameId, day: g.day, period: "day", ...e })));
+        .values(extraEvents.map((e) => ({ gameId, day: g.day, period: "day", ...e })));
     }
   }
 }
@@ -267,6 +315,11 @@ export async function initGame(db, gameId, timers) {
       phaseEndsAt: new Date(Date.now() + timers.warning * 1000),
     })
     .where(eq(games.id, gameId));
+
+  await db
+    .update(gamePlayers)
+    .set({ isMayor: true })
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.role, "mayor")));
 
   const rows = [
     { gameId, day: 1, period: "night", text: `Гра розпочалась. Гравців: ${players.length}.` },
@@ -357,6 +410,7 @@ export async function getGameView(db, gameId, userId) {
       alive: gamePlayers.alive,
       paused: gamePlayers.paused,
       canCheck: gamePlayers.canCheck,
+      isMayor: gamePlayers.isMayor,
       login: users.login,
       name: users.name,
       isBot: users.isBot,
@@ -440,6 +494,7 @@ export async function getGameView(db, gameId, userId) {
     .orderBy(asc(gameEvents.id));
 
   const dayInfo = await getDayView(db, g, rows, userId);
+  const voting = await getVoteView(db, g, rows, userId);
 
   return {
     phase: g.phase,
@@ -452,7 +507,8 @@ export async function getGameView(db, gameId, userId) {
     remainingMs: g.pausedRemainingMs,
     night,
     dayInfo,
-    me: me ? { seat: me.seat, role: me.role, alive: me.alive && me.status === "accepted" } : null,
+    voting,
+    me: me ? { seat: me.seat, role: me.role, isMayor: me.isMayor, alive: me.alive && me.status === "accepted" } : null,
     players,
     events: events
       .filter((e) => e.toUserId == null || e.toUserId === userId)

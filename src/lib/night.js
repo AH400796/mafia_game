@@ -101,7 +101,7 @@ async function teamEvent(db, g, text) {
 
 // Розв'язання ночі (без змін у базі): хто загине і які приватні повідомлення отримають гравці.
 export async function resolveNight(db, g) {
-  if (g.day < 2) return { deaths: [], privateEvents: [] };
+  if (g.day < 2) return { deaths: [], causes: [], privateEvents: [] };
   const players = await alivePlayers(db, g.id);
   const bySeatId = new Map(players.map((p) => [p.userId, p]));
   const acts = await db
@@ -115,15 +115,42 @@ export async function resolveNight(db, g) {
   const heal = one("heal")?.targetId ?? null;
 
   const victims = new Set();
-  if (shot != null && shot !== heal) victims.add(shot);
+  const causeOf = new Map(); // userId -> ["mafia"|"maniac"]
+  const addVictim = (id, by) => {
+    victims.add(id);
+    causeOf.set(id, [...(causeOf.get(id) || []), by]);
+  };
+  const privateEvents = [];
+  const saved = []; // спроби вбивства, що зірвалися через лікаря
+
+  if (shot != null) {
+    if (shot !== heal) addVictim(shot, "mafia");
+    else saved.push({ by: "mafia", target: shot });
+  }
 
   if (knifeAct) {
     const maniacId = knifeAct.actorId;
     const maniacLostDuel = shot === maniacId && heal !== maniacId; // постріл мафії скасовує удар маніяка
-    if (!maniacLostDuel && knifeAct.targetId !== heal) victims.add(knifeAct.targetId);
+    if (!maniacLostDuel) {
+      if (knifeAct.targetId !== heal) addVictim(knifeAct.targetId, "maniac");
+      else saved.push({ by: "maniac", target: knifeAct.targetId, actor: maniacId });
+    }
   }
 
-  const privateEvents = [];
+  // особисті повідомлення про зірвані напади (публічно про порятунок не оголошуємо)
+  const healAct = one("heal");
+  for (const s of saved) {
+    const t = bySeatId.get(s.target);
+    if (!t) continue;
+    if (healAct) privateEvents.push({ toUserId: healAct.actorId, text: `Ваш пацієнт ${tag(t.seat)} врятований від нападу.` });
+    if (s.by === "mafia") {
+      for (const p of players.filter((x) => isMafiaRole(x.role))) {
+        privateEvents.push({ toUserId: p.userId, text: `Постріл у гравця ${tag(t.seat)} не вдався: ціль вижила.` });
+      }
+    } else {
+      privateEvents.push({ toUserId: s.actor, text: `Удар по гравцю ${tag(t.seat)} не вдався: ціль вижила.` });
+    }
+  }
   const check = one("check");
   if (check) {
     const t = bySeatId.get(check.targetId);
@@ -149,7 +176,12 @@ export async function resolveNight(db, g) {
     .map((id) => bySeatId.get(id)?.seat)
     .filter((s) => s != null)
     .sort((a, b) => a - b);
-  return { deaths, privateEvents };
+  // хто саме вбив: [{ seat, by: ["mafia","maniac"] }]
+  const causes = [...victims]
+    .map((id) => ({ seat: bySeatId.get(id)?.seat, by: causeOf.get(id) }))
+    .filter((c) => c.seat != null)
+    .sort((a, b) => a.seat - b.seat);
+  return { deaths, causes, privateEvents };
 }
 
 // Ранок: убиті вибувають. Якщо загинув Бос — випадковий мафіозі стає новим Босом.
@@ -162,7 +194,7 @@ export async function applyDeaths(db, g, deaths) {
 
   const extra = [];
   const dead = await db
-    .select({ role: gamePlayers.role })
+    .select({ role: gamePlayers.role, isMayor: gamePlayers.isMayor })
     .from(gamePlayers)
     .where(and(eq(gamePlayers.gameId, g.id), inArray(gamePlayers.seat, deaths)));
   if (dead.some((d) => d.role === "boss")) {
@@ -180,6 +212,25 @@ export async function applyDeaths(db, g, deaths) {
           text: p.userId === pick.userId ? "Ви — новий Бос мафії." : `Гравець ${tag(pick.seat)} став новобраним Босом.`,
         });
       }
+    }
+  }
+  // загинув мер — призначаємо нового (спершу прості мирні, інакше лікар/шериф/адвокат/маніяк; мафія — ніколи)
+  if (dead.some((d) => d.isMayor)) {
+    await db
+      .update(gamePlayers)
+      .set({ isMayor: false })
+      .where(and(eq(gamePlayers.gameId, g.id), inArray(gamePlayers.seat, deaths)));
+    const alive = await alivePlayers(db, g.id);
+    const civ = alive.filter((p) => p.role === "civilian");
+    const rest = alive.filter((p) => ["doctor", "sheriff", "lawyer", "maniac"].includes(p.role));
+    const pool = civ.length ? civ : rest;
+    if (pool.length) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      await db
+        .update(gamePlayers)
+        .set({ isMayor: true })
+        .where(and(eq(gamePlayers.gameId, g.id), eq(gamePlayers.userId, pick.userId)));
+      extra.push({ toUserId: pick.userId, text: "Вас призначено новим мером міста." });
     }
   }
   return extra;

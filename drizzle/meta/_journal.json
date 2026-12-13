@@ -50,6 +50,13 @@
       "when": 1797151418710,
       "tag": "0006_faulty_zarda",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797157257399,
+      "tag": "0007_keen_rawhide_kid",
+      "breakpoints": true
     }
   ]
 }
