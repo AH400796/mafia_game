@@ -1,7 +1,7 @@
 // Логіка лобі. Усі функції приймають db першим аргументом (так їх легко тестувати).
 import { randomInt } from "node:crypto";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { users, games, gamePlayers, appSettings } from "../db/schema";
+import { users, games, gamePlayers, gameEvents, appSettings } from "../db/schema";
 import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
 import { botsAct } from "./night";
 import { cleanupStale } from "./presence";
@@ -44,12 +44,15 @@ async function releaseBotOnlyGames(db) {
     .from(gamePlayers)
     .innerJoin(users, eq(users.id, gamePlayers.userId))
     .innerJoin(games, eq(games.id, gamePlayers.gameId))
-    .where(and(eq(gamePlayers.active, true), inArray(games.status, ["lobby", "active"])));
+    .where(and(eq(gamePlayers.active, true), inArray(games.status, ["lobby", "active", "finished"])));
   const hasHuman = new Map();
   for (const r of rows) hasHuman.set(r.gameId, hasHuman.get(r.gameId) || !r.isBot);
   for (const [gameId, human] of hasHuman) {
     if (human) continue;
-    await db.update(games).set({ status: "cancelled" }).where(eq(games.id, gameId));
+    await db
+      .update(games)
+      .set({ status: "cancelled" })
+      .where(and(eq(games.id, gameId), ne(games.status, "finished")));
     await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.gameId, gameId));
   }
 }
@@ -119,16 +122,20 @@ export async function getLobbyState(db, userId) {
       game.candidates = await getCandidates(db, mine.gameId, userId);
       game.botsEnabled = process.env.ENABLE_BOTS === "true";
     }
+    if (mine.status === "finished") {
+      game.play = await getGameView(db, mine.gameId, userId);
+    }
     if (mine.status === "active") {
       await advanceIfDue(db, mine.gameId);
       const [cur] = await db.select().from(games).where(eq(games.id, mine.gameId));
-      if (cur) {
+      if (cur && cur.status === "active") {
         await botsAct(db, cur);
         await botsDayAct(db, cur);
         await botsVoteAct(db, cur);
         await advanceIfDue(db, mine.gameId);
       }
       game.play = await getGameView(db, mine.gameId, userId);
+      game.status = cur?.status || mine.status; // гра могла завершитись щойно
     }
     return { waiting: false, invitation: null, game };
   }
@@ -248,8 +255,27 @@ export async function leaveGame(db, userId) {
     return { ok: true };
   }
 
+  if (mine.status === "finished") {
+    // гру завершено: гравець виходить з екрана результатів до лобі
+    await db
+      .update(gamePlayers)
+      .set({ active: false })
+      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.userId, userId)));
+    const humans = await db
+      .select({ isBot: users.isBot })
+      .from(gamePlayers)
+      .innerJoin(users, eq(users.id, gamePlayers.userId))
+      .where(and(eq(gamePlayers.gameId, mine.gameId), eq(gamePlayers.active, true)));
+    if (!humans.some((r) => !r.isBot)) {
+      await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.gameId, mine.gameId));
+    }
+    return { ok: true };
+  }
+
   if (mine.status === "active") {
     await playerLeftGame(db, mine.gameId, userId);
+    const [after] = await db.select({ status: games.status }).from(games).where(eq(games.id, mine.gameId));
+    if (after?.status !== "active") return { ok: true }; // гру щойно завершено — результати побачить сам гравець
     const left = await db
       .select({ isBot: users.isBot })
       .from(gamePlayers)
@@ -372,6 +398,7 @@ export async function getHistory(db, userId) {
       createdAt: games.createdAt,
       creatorLogin: users.login,
       creatorName: users.name,
+      winner: games.winner,
       players: sql`(select count(*)::int from game_players gp where gp.game_id = ${games.id} and gp.status = 'accepted')`,
     })
     .from(gamePlayers)
@@ -380,6 +407,46 @@ export async function getHistory(db, userId) {
     .where(and(eq(gamePlayers.userId, userId), eq(games.status, "finished")))
     .orderBy(sql`${games.finishedAt} desc nulls last`, sql`${games.id} desc`);
   return { games: rows };
+}
+
+// Повний лог однієї завершеної гри (для учасника): ролі, переможець, усі події, зокрема особисті.
+export async function getHistoryGame(db, userId, gameId) {
+  const [mine] = await db
+    .select({ id: gamePlayers.id })
+    .from(gamePlayers)
+    .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.userId, userId)));
+  const [g] = await db.select().from(games).where(eq(games.id, gameId));
+  if (!mine || !g || g.status !== "finished") return { error: "Гру не знайдено", status: 404 };
+  const rows = await db
+    .select({
+      userId: gamePlayers.userId,
+      seat: gamePlayers.seat,
+      role: gamePlayers.role,
+      alive: gamePlayers.alive,
+      status: gamePlayers.status,
+      login: users.login,
+    })
+    .from(gamePlayers)
+    .innerJoin(users, eq(users.id, gamePlayers.userId))
+    .where(and(eq(gamePlayers.gameId, gameId), inArray(gamePlayers.status, ["accepted", "left"])))
+    .orderBy(asc(gamePlayers.seat));
+  const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
+  const events = await db.select().from(gameEvents).where(eq(gameEvents.gameId, gameId)).orderBy(asc(gameEvents.id));
+  return {
+    id: g.id,
+    winner: g.winner,
+    startedAt: g.startedAt,
+    finishedAt: g.finishedAt,
+    players: rows.map((r) => ({ seat: r.seat, login: r.login, role: r.role, alive: r.alive && r.status === "accepted", left: r.status === "left" })),
+    events: events.map((e) => ({
+      id: e.id,
+      day: e.day,
+      period: e.period,
+      text: e.text,
+      toSeat: e.toUserId != null ? seatOf.get(e.toUserId) ?? null : null,
+      private: e.toUserId != null,
+    })),
+  };
 }
 
 // ---- Тестові боти (лише коли ENABLE_BOTS=true) ----

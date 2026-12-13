@@ -7,6 +7,7 @@ import { resolveNight, applyDeaths, botsAct, allowedKinds } from "./night";
 import { nightActions } from "../db/schema";
 import { getDayView } from "./day";
 import { loadNominees, resolveVote, getVoteView } from "./vote";
+import { winnerIfDead, finishGame } from "./win";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
 
@@ -105,7 +106,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
       return {
         phase: "news",
         day,
-        data: { deaths, causes: g.phaseData?.causes || [] },
+        data: { deaths, causes: g.phaseData?.causes || [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
         seconds: t.news,
         events: [
           ev("Настав ранок.", "day"),
@@ -121,7 +122,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
         return {
           phase: "lastword",
           day,
-          data: { order: deaths, idx: 0 },
+          data: { order: deaths, idx: 0, ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
           seconds: t.lastWord,
           events: [ev(`Прощальне слово гравця ${seatTag(deaths[0])}.`, "day")],
         };
@@ -143,7 +144,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
         return {
           phase: "lastword",
           day,
-          data: { order, idx: idx + 1 },
+          data: { order, idx: idx + 1, ...(g.phaseData.end ? { end: g.phaseData.end } : {}) },
           seconds: t.lastWord,
           events: [ev(`Прощальне слово гравця ${seatTag(order[idx + 1])}.`, "day")],
         };
@@ -255,14 +256,23 @@ export async function advanceIfDue(db, gameId) {
     const extra = {};
     if (g.phase === "discussion" && g.day >= 2) extra.nominees = await loadNominees(db, g);
     if (g.phase === "voting") extra.voteResult = await resolveVote(db, g);
-    const next = computeNext(g, alive, total, extra);
+    let next = computeNext(g, alive, total, extra);
     // кінець ночі: рахуємо результат (запис у базу — лише після успішного переходу)
     let nightResult = null;
     if (g.phase === "night") {
       nightResult = await resolveNight(db, g);
       next.data = { deaths: nightResult.deaths, causes: nightResult.causes };
     }
-    const endsAt = new Date(g.phaseEndsAt.getTime() + next.seconds * 1000);
+    // умови перемоги: перевіряємо після загибелі (кінець ночі / шибениця); гра завершиться після прощальних слів
+    let endW = null;
+    if (g.phase === "prep_morning") endW = await winnerIfDead(db, gameId, g.phaseData?.deaths || []);
+    else if (g.phase === "voting" && extra.voteResult?.executed != null)
+      endW = await winnerIfDead(db, gameId, [extra.voteResult.executed]);
+    if (endW) next.data = { ...(next.data || {}), end: endW };
+    if (g.phaseData?.end && next.phase !== "lastword") {
+      next = { phase: "finished", day: g.day, data: null, seconds: 0, events: [] };
+    }
+    const endsAt = next.phase === "finished" ? null : new Date(g.phaseEndsAt.getTime() + next.seconds * 1000);
 
     // Умовне оновлення: якщо хтось інший уже перемкнув фазу, нічого не робимо.
     const done = await db
@@ -271,6 +281,10 @@ export async function advanceIfDue(db, gameId) {
       .where(and(eq(games.id, gameId), eq(games.phase, g.phase), eq(games.phaseEndsAt, g.phaseEndsAt)))
       .returning({ id: games.id });
     if (!done.length) continue;
+    if (next.phase === "finished") {
+      await finishGame(db, gameId, g.phaseData.end);
+      return;
+    }
 
     if (nightResult?.privateEvents.length) {
       await db
@@ -395,6 +409,9 @@ export async function playerLeftGame(db, gameId, userId) {
     await db.update(games).set({ phaseEndsAt: new Date() }).where(eq(games.id, gameId));
   }
   await resyncPause(db, gameId);
+  // вихід гравця може вирішити гру (наприклад, вийшла вся мафія)
+  const w = await winnerIfDead(db, gameId, []);
+  if (w) await finishGame(db, gameId, w);
 }
 
 // Що бачить конкретний гравець: свої дані, чужі ролі приховані
@@ -435,7 +452,7 @@ export async function getGameView(db, gameId, userId) {
     left: r.status === "left",
     paused: r.paused,
     offline: !r.isBot && r.status === "accepted" && Date.now() - new Date(r.lastSeenAt).getTime() > OFFLINE_AFTER_MS,
-    role: r.userId === userId || (viewerMafia && mafiaTeam(r)) ? r.role : null,
+    role: g.status === "finished" || r.userId === userId || (viewerMafia && mafiaTeam(r)) ? r.role : null,
   }));
 
   // нічні вибори: свої + (для мафії) вибори команди
@@ -498,6 +515,8 @@ export async function getGameView(db, gameId, userId) {
 
   return {
     phase: g.phase,
+    finished: g.status === "finished",
+    winner: g.winner,
     day: g.day,
     phaseData: g.phaseData,
     phaseSeconds: phaseSeconds(g),

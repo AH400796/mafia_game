@@ -104,6 +104,7 @@ export const PHASE_INFO = {
   night: { title: "Ніч", period: "night", sub: "Місто спить. Рольові дії.", until: "До ранку" },
   prep_morning: { title: "Приготуйтесь до ранку", period: "night", sub: "Місто прокидається" },
   news: { title: "Ранкові новини", period: "day", sub: "Що сталося вночі", until: "До обговорень" },
+  finished: { title: "Гру завершено", period: "day", sub: "" },
   prep_talk: { title: "Приготуйтесь до обговорень", period: "day", sub: "Скоро почнуться промови" },
   takefloor: { title: "Промови", period: "day", sub: "Слово пропонується гравцю", until: "Час узяти слово" },
   speech: { title: "Промови", period: "day", sub: "Говорить гравець", until: "Кінець промови" },
@@ -134,3 +135,10 @@ export const ROLE_ACTIONS = {
 };
 
 export const isMafiaRole = (r) => r === "boss" || r === "mafia";
+
+export const WINNER_TEXT = {
+  mafia: "Перемогла мафія.",
+  civilians: "Перемогли мирні жителі.",
+  maniac: "Суперперемога маніяка!",
+  draw: "Нічия: нікого не лишилося.",
+};

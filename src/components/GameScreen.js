@@ -5,7 +5,7 @@ import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
 import { play as playSound, stop as stopSound } from "@/lib/sound";
 import { theme } from "@/lib/theme";
-import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
+import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
 
 const Screen = styled.main`
@@ -186,32 +186,100 @@ const MarkBadge = styled.span`
   z-index: 2;
 `;
 
-const ActionBtn = styled.button`
-  text-align: left;
-  min-height: 52px;
-  padding: 8px 16px;
-  border-radius: 10px;
-  border: 1px solid ${(p) => (p.$armed ? theme.accent : "#3a4260")};
-  background: ${(p) => (p.$armed ? "#2a2414" : theme.panelDark)};
-  color: ${theme.text};
-  font-size: 16px;
+const CardRow = styled.div`
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+`;
+
+const Card = styled.button`
+  flex: 0 1 ${(p) => (p.$compact ? 300 : 420)}px;
+  min-height: ${(p) => (p.$compact ? 84 : 120)}px;
+  display: flex;
   align-items: center;
-  gap: 12px;
-  span.chosen {
-    color: ${theme.green};
-    font-size: 14px;
+  gap: 16px;
+  padding: 10px 20px;
+  background: ${theme.accent};
+  color: #17130a;
+  border: 0;
+  border-radius: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  outline: ${(p) => (p.$armed ? "3px dotted #17130a" : "none")};
+  outline-offset: -9px;
+  filter: ${(p) => (p.$armed ? "brightness(1.12)" : "none")};
+  .ico {
+    flex: 0 0 ${(p) => (p.$compact ? 48 : 72)}px;
+    display: flex;
+    justify-content: center;
+    font-size: ${(p) => (p.$compact ? 34 : 52)}px;
   }
-  span.none {
-    color: ${theme.muted};
-    font-size: 14px;
+  .ico img {
+    max-width: ${(p) => (p.$compact ? 48 : 72)}px;
+    max-height: ${(p) => (p.$compact ? 48 : 72)}px;
+  }
+  .txt {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+  .title {
+    font-size: ${(p) => (p.$compact ? 20 : 30)}px;
+    line-height: 1.1;
+  }
+  .val {
+    font-size: ${(p) => (p.$compact ? 16 : 28)}px;
+    font-weight: 600;
+    color: #1f6b00;
+  }
+  .val.none {
+    font-size: ${(p) => (p.$compact ? 14 : 18)}px;
+    font-weight: 400;
+    color: #6b5320;
   }
   &:disabled {
     opacity: 0.6;
     cursor: default;
   }
 `;
+
+// Іконка дії: /public/actions/<name>.png, якщо файлу немає — емодзі.
+function ActionIcon({ name, fallback }) {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    if (!name) return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => alive && setOk(true);
+    img.onerror = () => alive && setOk(false);
+    img.src = `/actions/${name}.png`;
+    return () => {
+      alive = false;
+    };
+  }, [name]);
+  return (
+    <span className="ico">{ok ? <img src={`/actions/${name}.png`} alt="" /> : fallback}</span>
+  );
+}
+
+function ActionCard({ name, icon, title, value, armed, disabled, onClick, compact }) {
+  return (
+    <Card type="button" $armed={armed} $compact={compact} disabled={disabled} onClick={onClick}>
+      <ActionIcon name={name} fallback={icon} />
+      <span className="txt">
+        <span className="title">{title}</span>
+        {value === undefined ? null : value === null ? (
+          <span className="val none">не обрано</span>
+        ) : (
+          <span className="val">{value}</span>
+        )}
+      </span>
+    </Card>
+  );
+}
 
 const NightScene = styled.div`
   flex: 1;
@@ -235,6 +303,16 @@ const NightScene = styled.div`
     height: 10px;
     background: #0a0c16;
     border-radius: 6px 6px 0 0;
+  }
+`;
+
+const RolesList = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 4px 24px;
+  font-size: 15px;
+  .dead {
+    color: ${theme.muted};
   }
 `;
 
@@ -370,13 +448,15 @@ function useCountdown(play, onDue) {
     return () => clearInterval(id);
   }, []);
 
-  const left = play.paused
-    ? play.remainingMs
-    : Math.max(0, Date.parse(play.phaseEndsAt) - (Date.now() + offset));
+  const left = play.finished
+    ? 0
+    : play.paused
+      ? play.remainingMs
+      : Math.max(0, Date.parse(play.phaseEndsAt) - (Date.now() + offset));
 
   // коли час вийшов — просимо сервер перевірити фазу (і повторюємо, якщо відповідь запізнилась)
   useEffect(() => {
-    if (play.paused) return;
+    if (play.paused || play.finished) return;
     const wait = Math.max(0, Date.parse(play.phaseEndsAt) - (Date.now() + offset)) + 300;
     const t1 = setTimeout(onDue, wait);
     const t2 = setTimeout(onDue, wait + 1500);
@@ -623,6 +703,25 @@ export default function GameScreen({ game, onChanged }) {
         : `Говорить гравець №${fmtSeat(speaker)}`
     : info.title;
 
+  // результат для мене: мафія / маніяк / мирні
+  const myTeam = me ? (isMafiaRole(me.role) ? "mafia" : me.role === "maniac" ? "maniac" : "civilians") : null;
+  const iWon =
+    play.finished &&
+    (play.winner === myTeam || (play.winner === "civilians" && myTeam === "maniac"));
+  const myResult = !play.finished
+    ? ""
+    : play.winner === "draw"
+      ? "Нічия."
+      : iWon
+        ? "Ви перемогли!"
+        : "Ви програли.";
+  const wasFinished = useRef(play.finished);
+  useEffect(() => {
+    if (play.finished && !wasFinished.current) playSound(play.winner === "draw" || iWon ? "win" : "lose");
+    wasFinished.current = play.finished;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play.finished]);
+
   const teammates = play.players.filter((p) => !p.isMe && p.alive && isMafiaRole(p.role));
 
   return (
@@ -647,7 +746,7 @@ export default function GameScreen({ game, onChanged }) {
               <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
               <Icon $me={p.isMe} $mate={mate} $compact={n > 10}>
                 <Silhouette fill={fill} stroke={stroke} />
-                {(p.isMe || mate) && p.role && <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>}
+                {(p.isMe || mate || play.finished) && p.role && <RoleTag>{ROLE_NAMES[p.role]}</RoleTag>}
                 {(marks[p.seat] || []).map((kind, i) => (
                   <MarkBadge key={kind + i} $i={i} $bg={ACTION_KINDS[kind].color} title={ACTION_KINDS[kind].label}>
                     {ACTION_KINDS[kind].mark}
@@ -685,23 +784,43 @@ export default function GameScreen({ game, onChanged }) {
           <Portrait>портрет ролі</Portrait>
         </RoleBox>
         <Actions>
-          <div style={{ color: theme.muted, fontSize: 13 }}>Ваші доступні дії</div>
-          {voting?.open ? (
+          <div style={{ color: theme.muted, fontSize: 13 }}>{play.finished ? "Результат гри" : "Ваші доступні дії"}</div>
+          {play.finished ? (
             <>
-              {voting.nominees.map((s) => {
-                const pl = play.players.find((x) => x.seat === s);
-                const vs = voting.voters[s] || [];
-                return (
-                  <ActionBtn key={s} $armed={voting.myVote === s} disabled={busy} onClick={() => vote({ seat: s })}>
-                    <span>
-                      🗳 №{fmtSeat(s)} · {pl?.login}
-                    </span>
-                    <span className="chosen">
-                      {vs.length} гол.{vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}
-                    </span>
-                  </ActionBtn>
-                );
-              })}
+              <NewsHead>{WINNER_TEXT[play.winner] || "Гру завершено."}</NewsHead>
+              <div style={{ fontSize: 18 }}>{myResult}</div>
+              <RolesList>
+                {[...play.players]
+                  .sort((x, y) => x.seat - y.seat)
+                  .map((p) => (
+                    <div key={p.seat} className={p.alive ? "" : "dead"}>
+                      №{fmtSeat(p.seat)} · {p.login} — <b>{ROLE_NAMES[p.role]}</b>
+                      {p.left ? " (вийшов)" : p.alive ? "" : " ✕"}
+                    </div>
+                  ))}
+              </RolesList>
+            </>
+          ) : voting?.open ? (
+            <>
+              <CardRow>
+                {voting.nominees.map((s) => {
+                  const pl = play.players.find((x) => x.seat === s);
+                  const vs = voting.voters[s] || [];
+                  return (
+                    <ActionCard
+                      key={s}
+                      compact
+                      name="vote"
+                      icon="🗳"
+                      title={`№ ${fmtSeat(s)} · ${pl?.login}`}
+                      value={`${vs.length} гол.${vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}`}
+                      armed={voting.myVote === s}
+                      disabled={busy}
+                      onClick={() => vote({ seat: s })}
+                    />
+                  );
+                })}
+              </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 {voting.myVote != null
                   ? "Ваш голос враховано. Натисніть на обраного ще раз — зняти голос, або на іншого — змінити."
@@ -710,30 +829,27 @@ export default function GameScreen({ game, onChanged }) {
             </>
           ) : dayInfo?.canTake ? (
             <>
-              <ActionBtn $armed disabled={busy} onClick={() => dayAction("take_floor")}>
-                <span>🎤 Взяти слово</span>
-              </ActionBtn>
+              <CardRow>
+                <ActionCard name="take_floor" icon="🎤" title="Взяти слово" armed disabled={busy} onClick={() => dayAction("take_floor")} />
+              </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 Ваша черга. Натисніть, поки йде таймер, — інакше промову буде пропущено.
               </div>
             </>
           ) : dayInfo?.canEnd ? (
             <>
-              <ActionBtn disabled={busy} onClick={() => dayAction("end_speech")}>
-                <span>⏹ Закінчити промову</span>
-              </ActionBtn>
-              <ActionBtn
-                $armed={armed === "nominate"}
-                disabled={busy}
-                onClick={() => setArmed(armed === "nominate" ? null : "nominate")}
-              >
-                <span>🚩 Висунути кандидатуру</span>
-                {dayInfo.myNomination != null ? (
-                  <span className="chosen">Обрано: №{fmtSeat(dayInfo.myNomination)}</span>
-                ) : (
-                  <span className="none">не обрано</span>
-                )}
-              </ActionBtn>
+              <CardRow>
+                <ActionCard name="end_speech" icon="⏹" title="Закінчити промову" disabled={busy} onClick={() => dayAction("end_speech")} />
+                <ActionCard
+                  name="nominate"
+                  icon="🚩"
+                  title="Висунути кандидатуру"
+                  value={dayInfo.myNomination != null ? `№ ${fmtSeat(dayInfo.myNomination)}` : null}
+                  armed={armed === "nominate"}
+                  disabled={busy}
+                  onClick={() => setArmed(armed === "nominate" ? null : "nominate")}
+                />
+              </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 {armed === "nominate"
                   ? "Натисніть на гравця зверху (можна й на себе). Натиснути на обраного ще раз — зняти висування."
@@ -742,26 +858,23 @@ export default function GameScreen({ game, onChanged }) {
             </>
           ) : night?.kinds?.length > 0 && night.open ? (
             <>
-              {night.kinds.map((kind) => {
-                const chosen = night.mine?.[kind];
-                return (
-                  <ActionBtn
-                    key={kind}
-                    $armed={armed === kind}
-                    disabled={busy}
-                    onClick={() => setArmed(armed === kind ? null : kind)}
-                  >
-                    <span>
-                      {ACTION_KINDS[kind].mark} {ACTION_KINDS[kind].label}
-                    </span>
-                    {chosen != null ? (
-                      <span className="chosen">Обрано: №{fmtSeat(chosen)}</span>
-                    ) : (
-                      <span className="none">не обрано</span>
-                    )}
-                  </ActionBtn>
-                );
-              })}
+              <CardRow>
+                {night.kinds.map((kind) => {
+                  const chosen = night.mine?.[kind];
+                  return (
+                    <ActionCard
+                      key={kind}
+                      name={kind}
+                      icon={ACTION_KINDS[kind].mark}
+                      title={ACTION_KINDS[kind].label}
+                      value={chosen != null ? `№ ${fmtSeat(chosen)}` : null}
+                      armed={armed === kind}
+                      disabled={busy}
+                      onClick={() => setArmed(armed === kind ? null : kind)}
+                    />
+                  );
+                })}
+              </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 {armed
                   ? "Натисніть на гравця зверху. Натиснути на обраного ще раз — скасувати вибір."
@@ -787,7 +900,7 @@ export default function GameScreen({ game, onChanged }) {
             </>
           )}
           {error && <ErrorText>{error}</ErrorText>}
-          {teammates.length > 0 && (
+          {!play.finished && teammates.length > 0 && (
             <div style={{ color: theme.muted, fontSize: 14 }}>
               Команда мафії:{" "}
               {teammates
@@ -811,27 +924,35 @@ export default function GameScreen({ game, onChanged }) {
           <div style={{ color: theme.muted, fontSize: 13 }}>
             {speaker ? `${info.sub} №${fmtSeat(speaker)}` : info.sub}
           </div>
-          <Timer $low={!play.paused && left <= 5000}>{fmtTime(left)}</Timer>
-          <Bar>
-            <div style={{ width: `${pct}%` }} />
-          </Bar>
-          {play.paused && (
-            <div style={{ color: theme.orange, fontSize: 13 }}>
-              На паузі{pausedList.length ? `: ${pausedList.join(", ")}` : ""}
-            </div>
-          )}
-          {me?.alive && (
-            <Button
-              disabled={busy}
-              onClick={() => act(() => post("/api/game/pause", { on: !iAmPaused }))}
-              style={{ width: "100%" }}
-            >
-              {iAmPaused ? "Зняти паузу" : "Пауза"}
+          {play.finished ? (
+            <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
+              До лобі
             </Button>
+          ) : (
+            <>
+              <Timer $low={!play.paused && left <= 5000}>{fmtTime(left)}</Timer>
+              <Bar>
+                <div style={{ width: `${pct}%` }} />
+              </Bar>
+              {play.paused && (
+                <div style={{ color: theme.orange, fontSize: 13 }}>
+                  На паузі{pausedList.length ? `: ${pausedList.join(", ")}` : ""}
+                </div>
+              )}
+              {me?.alive && (
+                <Button
+                  disabled={busy}
+                  onClick={() => act(() => post("/api/game/pause", { on: !iAmPaused }))}
+                  style={{ width: "100%" }}
+                >
+                  {iAmPaused ? "Зняти паузу" : "Пауза"}
+                </Button>
+              )}
+              <Button onClick={() => setConfirm(true)} style={{ width: "100%" }}>
+                Покинути гру
+              </Button>
+            </>
           )}
-          <Button onClick={() => setConfirm(true)} style={{ width: "100%" }}>
-            Покинути гру
-          </Button>
           {error && <ErrorText>{error}</ErrorText>}
         </PhaseBox>
       </Middle>

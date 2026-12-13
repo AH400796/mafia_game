@@ -88,7 +88,7 @@ export default function Lobby() {
 
   if (data.game) {
     const g = data.game;
-    if (g.status === "active") return <GameScreen game={g} onChanged={mutate} />;
+    if (g.status === "active" || g.status === "finished") return <GameScreen game={g} onChanged={mutate} />;
     if (g.isCreator) return <CreateGame game={g} onChanged={mutate} />;
     return <WaitingRoom game={g} onChanged={mutate} />;
   }

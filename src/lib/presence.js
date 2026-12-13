@@ -43,6 +43,14 @@ export async function cleanupStale(db, leaveGame, setWaiting) {
       )
     );
 
+  // гра завершена, а гравець так і не вийшов з екрана результатів — звільняємо
+  const finishedRows = await db
+    .select({ id: gamePlayers.id })
+    .from(gamePlayers)
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(inArray(gamePlayers.userId, ids), eq(games.status, "finished"), eq(gamePlayers.active, true)));
+  for (const r of finishedRows) await db.update(gamePlayers).set({ active: false }).where(eq(gamePlayers.id, r.id));
+
   for (const w of waiting) await setWaiting(db, w.id, false);
   const lobbyUsers = [...new Set(lobbyRows.map((r) => r.userId))];
   for (const uid of lobbyUsers) {
