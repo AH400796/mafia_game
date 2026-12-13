@@ -10,15 +10,24 @@ import AuthModal from "./AuthModal";
 import SettingsModal from "./SettingsModal";
 import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
 
+const INK = "#12141c"; // темний колір на жовтій шапці
+
 const Bar = styled.header`
   display: flex;
   align-items: flex-end; /* малюнок "стоїть" на нижньому краї шапки */
   justify-content: space-between;
   height: 125px;
   padding: 0 32px;
-  background: linear-gradient(180deg, #1a1d29 0%, #12141c 100%);
-  border-bottom: 2px solid ${theme.accent};
+  background: ${theme.accent};
+  border-bottom: 2px solid ${INK};
   overflow: hidden;
+`;
+
+const Brand = styled.div`
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  height: 100%;
 `;
 
 const Art = styled.img`
@@ -27,12 +36,19 @@ const Art = styled.img`
   width: auto;
 `;
 
+const Title = styled.img`
+  align-self: center;
+  display: block;
+  height: 90px;
+  width: auto;
+`;
+
 const Right = styled.div`
   align-self: center;
   display: flex;
   align-items: center;
   gap: 12px;
-  color: ${theme.text};
+  color: ${INK};
 `;
 
 const UserInfo = styled.div`
@@ -49,13 +65,20 @@ const BtnColumn = styled.div`
   gap: 8px;
 `;
 
+// Чорне на жовтому; при наведенні кольори міняються місцями.
 const Btn = styled.button`
-  background: ${(p) => (p.$primary ? theme.accent : "transparent")};
-  color: ${(p) => (p.$primary ? "#12141c" : theme.accent)};
-  border: 1px solid ${theme.accent};
+  background: ${(p) => (p.$primary ? INK : "transparent")};
+  color: ${(p) => (p.$primary ? theme.accent : INK)};
+  border: 1px solid ${INK};
   border-radius: 6px;
   padding: 6px 16px;
   font-weight: ${(p) => (p.$primary ? 600 : 400)};
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  &:hover {
+    background: ${(p) => (p.$primary ? theme.accent : INK)};
+    color: ${(p) => (p.$primary ? INK : theme.accent)};
+  }
 `;
 
 // user: { id, login, name } або null для гостя.
@@ -77,7 +100,14 @@ export default function Header({ user = null }) {
   return (
     <>
       <Bar>
-        <Art src={`${art}.png`} srcSet={`${art}.png 1x, ${art}@2x.png 2x`} alt="Мафія" />
+        <Brand>
+          <Art src={`${art}.png`} srcSet={`${art}.png 1x, ${art}@2x.png 2x`} alt="Мафія" />
+          <Title
+            src="/header/mafia-title.png"
+            srcSet="/header/mafia-title.png 1x, /header/mafia-title@2x.png 2x"
+            alt=""
+          />
+        </Brand>
         <Right>
           {user ? (
             <>
