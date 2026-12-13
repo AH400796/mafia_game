@@ -238,6 +238,18 @@ const NightScene = styled.div`
   }
 `;
 
+const NewsHead = styled.div`
+  font-family: var(--font-playfair), serif;
+  font-size: 26px;
+  color: ${theme.accent};
+`;
+
+const NewsLine = styled.div`
+  font-size: ${(p) => (p.$last ? 20 : 16)}px;
+  color: ${(p) => (p.$last ? theme.text : theme.muted)};
+  ${(p) => (p.$private ? "border-left: 3px solid " + theme.accent + "; padding-left: 10px;" : "")}
+`;
+
 const Actions = styled(Panel)`
   flex: 1 1 360px;
   display: flex;
@@ -247,25 +259,22 @@ const Actions = styled(Panel)`
 
 /* ---------- низ: журнал + фаза ---------- */
 const Bottom = styled.section`
-  flex: 1;
-  min-height: 240px;
   display: flex;
-  flex-wrap: wrap;
   gap: 16px;
 `;
 
 const LogBox = styled(Panel)`
-  flex: 1 1 480px;
-  min-height: 260px;
+  flex: 1 1 100%;
+  height: 190px;
+  padding: 10px 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 `;
 
 const LogScroll = styled.div`
   flex: 1;
   min-height: 0;
-  max-height: 340px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -397,7 +406,7 @@ function hint(play, me) {
     case "voting":
       return "Голосування з'явиться на наступному кроці.";
     default:
-      return "Очікуйте наступної фази.";
+      return "";
   }
 }
 
@@ -580,6 +589,23 @@ export default function GameScreen({ game, onChanged }) {
     );
   }
 
+  // «Що відбувається»: заголовок фази + останні події (дублюємо лог великим шрифтом)
+  const newsEvents = play.events
+    .filter(
+      (e) =>
+        e.day === play.day &&
+        !e.text.startsWith("Ваша роль") &&
+        (e.period === info.period || (info.period === "day" && e.private && e.period === "night"))
+    )
+    .slice(-5);
+  const headline = speaker
+    ? play.phase === "takefloor"
+      ? `Слово пропонується гравцю №${fmtSeat(speaker)}`
+      : play.phase === "lastword"
+        ? `Прощальне слово гравця №${fmtSeat(speaker)}`
+        : `Говорить гравець №${fmtSeat(speaker)}`
+    : info.title;
+
   const teammates = play.players.filter((p) => !p.isMe && p.alive && isMafiaRole(p.role));
 
   return (
@@ -703,7 +729,15 @@ export default function GameScreen({ game, onChanged }) {
               <div className="roof" />
             </NightScene>
           ) : (
-            <div>{hint(play, me)}</div>
+            <>
+              <NewsHead>{headline}</NewsHead>
+              <div style={{ color: theme.muted, fontSize: 14 }}>{hint(play, me) || info.sub}</div>
+              {newsEvents.map((e, i) => (
+                <NewsLine key={e.id} $last={i === newsEvents.length - 1} $private={e.private}>
+                  {e.text}
+                </NewsLine>
+              ))}
+            </>
           )}
           {error && <ErrorText>{error}</ErrorText>}
           {teammates.length > 0 && (
@@ -715,21 +749,6 @@ export default function GameScreen({ game, onChanged }) {
             </div>
           )}
         </Actions>
-      </Middle>
-
-      <Bottom>
-        <LogBox>
-          <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 20 }}>Лог гри</div>
-          <LogScroll
-            ref={logRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-            }}
-          >
-            {logItems}
-          </LogScroll>
-        </LogBox>
 
         <PhaseBox>
           <PhaseHead>
@@ -768,6 +787,21 @@ export default function GameScreen({ game, onChanged }) {
           </Button>
           {error && <ErrorText>{error}</ErrorText>}
         </PhaseBox>
+      </Middle>
+
+      <Bottom>
+        <LogBox>
+          <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 17 }}>Лог гри</div>
+          <LogScroll
+            ref={logRef}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+            }}
+          >
+            {logItems}
+          </LogScroll>
+        </LogBox>
       </Bottom>
 
       {confirm && (
