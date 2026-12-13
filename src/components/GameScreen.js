@@ -138,6 +138,38 @@ const Portrait = styled.div`
   justify-content: center;
 `;
 
+const Flag = styled.span`
+  position: absolute;
+  bottom: -6px;
+  right: -6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: #5a2a2a;
+  border: 2px solid ${theme.bg};
+`;
+
+const Spoke = styled.span`
+  position: absolute;
+  bottom: -6px;
+  left: -6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: ${theme.green};
+  background: ${theme.bg};
+  border: 2px solid ${theme.green};
+`;
+
 const MarkBadge = styled.span`
   position: absolute;
   top: -6px;
@@ -359,8 +391,9 @@ function hint(play, me) {
       return "";
     case "lastword":
       return "Звучить прощальне слово.";
+    case "takefloor":
     case "speech":
-      return "Йдуть промови. Кнопка «взяти слово» та висування з'являться на наступному кроці.";
+      return "Йдуть промови. Слово по черзі; висувати кандидатів можна лише під час своєї промови.";
     case "voting":
       return "Голосування з'явиться на наступному кроці.";
     default:
@@ -393,16 +426,22 @@ export default function GameScreen({ game, onChanged }) {
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
   const speaker =
-    (play.phase === "speech" || play.phase === "lastword") && play.phaseData
+    (play.phase === "takefloor" || play.phase === "speech" || play.phase === "lastword") &&
+    play.phaseData?.order
       ? play.phaseData.order[play.phaseData.idx]
       : null;
+  const dayInfo = play.dayInfo;
+  const nominees = dayInfo?.nominees || [];
+  const spokeSet = new Set(dayInfo?.spoke || []);
 
   // ---- нічні дії ----
   const night = play.night;
   const [armed, setArmed] = useState(null); // який вид дії зараз "тримаємо" для вибору цілі
   useEffect(() => {
-    if (!night?.open) setArmed(null);
-  }, [night?.open, play.phase]);
+    if (!night?.open && armed !== "nominate") setArmed(null);
+    if (armed === "nominate" && !play.dayInfo?.canNominate) setArmed(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [night?.open, play.phase, play.dayInfo?.canNominate]);
 
   const marks = {}; // номер -> [{ kind }]
   const addMark = (seat, kind) => {
@@ -415,6 +454,7 @@ export default function GameScreen({ game, onChanged }) {
   }
 
   function canPick(p) {
+    if (armed === "nominate") return !!dayInfo?.canNominate && p.alive;
     if (!armed || !night?.open || !p.alive) return false;
     const meta = ACTION_KINDS[armed];
     if (!meta.self && p.isMe) return false;
@@ -422,8 +462,27 @@ export default function GameScreen({ game, onChanged }) {
     return true;
   }
 
+  async function dayAction(kind, targetSeat) {
+    setBusy(true);
+    setError("");
+    try {
+      await post("/api/game/day", { kind, targetSeat });
+      if (kind === "take_floor") playSound("floor");
+      if (kind === "nominate") playSound(targetSeat == null ? "select" : "select");
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+    onChanged();
+  }
+
   async function pick(p) {
     if (!canPick(p)) return;
+    if (armed === "nominate") {
+      await dayAction("nominate", dayInfo.myNomination === p.seat ? null : p.seat);
+      setArmed(null);
+      return;
+    }
     const same = night.mine?.[armed] === p.seat;
     const kind = armed;
     setBusy(true);
@@ -454,7 +513,7 @@ export default function GameScreen({ game, onChanged }) {
       else if (play.phase === "prep_morning") playSound("rooster");
       else if (play.phase === "news") playSound("news");
       else if (play.phase === "voting") playSound("vote");
-      else if (play.phase === "speech" && speaker === me?.seat) playSound("floor");
+      else if (play.phase === "takefloor" && speaker === me?.seat) playSound("floor");
     }
     prevPhase.current = key;
     stopSound("tick");
@@ -552,7 +611,10 @@ export default function GameScreen({ game, onChanged }) {
                   </MarkBadge>
                 ))}
                 {out && <Badge $bg="#5a2a2a">✕</Badge>}
-                {!out && speaker === p.seat && <Badge $bg="#2a4a3a">🎤</Badge>}
+                {!out && speaker === p.seat && play.phase !== "takefloor" && <Badge $bg="#2a4a3a">🎤</Badge>}
+                {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
+                {!out && nominees.includes(p.seat) && <Flag title="Висунутий кандидат">🚩</Flag>}
+                {!out && spokeSet.has(p.seat) && <Spoke title="Уже виступив(ла)">✓</Spoke>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
                   <Badge $bg="#4a4a4a" title="Не в мережі">💤</Badge>
@@ -573,7 +635,39 @@ export default function GameScreen({ game, onChanged }) {
         </RoleBox>
         <Actions>
           <div style={{ color: theme.muted, fontSize: 13 }}>Ваші доступні дії</div>
-          {night?.kinds?.length > 0 && night.open ? (
+          {dayInfo?.canTake ? (
+            <>
+              <ActionBtn $armed disabled={busy} onClick={() => dayAction("take_floor")}>
+                <span>🎤 Взяти слово</span>
+              </ActionBtn>
+              <div style={{ color: theme.muted, fontSize: 13 }}>
+                Ваша черга. Натисніть, поки йде таймер, — інакше промову буде пропущено.
+              </div>
+            </>
+          ) : dayInfo?.canEnd ? (
+            <>
+              <ActionBtn disabled={busy} onClick={() => dayAction("end_speech")}>
+                <span>⏹ Закінчити промову</span>
+              </ActionBtn>
+              <ActionBtn
+                $armed={armed === "nominate"}
+                disabled={busy}
+                onClick={() => setArmed(armed === "nominate" ? null : "nominate")}
+              >
+                <span>🚩 Висунути кандидатуру</span>
+                {dayInfo.myNomination != null ? (
+                  <span className="chosen">Обрано: №{fmtSeat(dayInfo.myNomination)}</span>
+                ) : (
+                  <span className="none">не обрано</span>
+                )}
+              </ActionBtn>
+              <div style={{ color: theme.muted, fontSize: 13 }}>
+                {armed === "nominate"
+                  ? "Натисніть на гравця зверху (можна й на себе). Натиснути на обраного ще раз — зняти висування."
+                  : "Висувати можна під час своєї промови; вибір можна змінити до її кінця."}
+              </div>
+            </>
+          ) : night?.kinds?.length > 0 && night.open ? (
             <>
               {night.kinds.map((kind) => {
                 const chosen = night.mine?.[kind];

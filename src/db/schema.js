@@ -98,6 +98,20 @@ export const gameEvents = pgTable(
   (t) => [index("game_events_game").on(t.gameId, t.id)]
 );
 
+// Висування кандидатур у день (одна на промовця за день; змінити/скасувати можна під час своєї промови)
+export const nominations = pgTable(
+  "nominations",
+  {
+    id: serial("id").primaryKey(),
+    gameId: integer("game_id").notNull().references(() => games.id),
+    day: integer("day").notNull(),
+    nominatorId: integer("nominator_id").notNull().references(() => users.id),
+    targetId: integer("target_id").notNull().references(() => users.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [unique().on(t.gameId, t.day, t.nominatorId)]
+);
+
 // Нічні дії: один рядок на (гра, ніч, гравець, вид дії). Відсутність рядка = дію пропущено.
 export const nightActions = pgTable(
   "night_actions",

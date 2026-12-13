@@ -5,6 +5,7 @@ import { games, gamePlayers, gameEvents, users } from "../db/schema";
 import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole, OFFLINE_AFTER_MS } from "./gameConfig";
 import { resolveNight, applyDeaths, botsAct, allowedKinds } from "./night";
 import { nightActions } from "../db/schema";
+import { getDayView } from "./day";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
 
@@ -37,6 +38,8 @@ export function phaseSeconds(g) {
       return t.news;
     case "lastword":
       return t.lastWord;
+    case "takefloor":
+      return t.takeFloor;
     case "speech":
       return t.speech;
     case "discussion":
@@ -52,6 +55,25 @@ function deathText(deaths) {
   if (!deaths.length) return "Ніч минула спокійно. Ніхто не загинув.";
   if (deaths.length === 1) return `Цієї ночі загинув гравець ${seatTag(deaths[0])}.`;
   return `Цієї ночі загинули гравці ${deaths.map(seatTag).join(", ")}.`;
+}
+
+// Після ходу промовця: записуємо результат (spoke/skipped) і передаємо слово наступному живому.
+function nextSpeaker(g, aliveSeats, t, outcome, ev) {
+  const { order, idx } = g.phaseData;
+  const day = g.day;
+  const spoke = [...(g.phaseData.spoke || [])];
+  const skipped = [...(g.phaseData.skipped || [])];
+  (outcome === "spoke" ? spoke : skipped).push(order[idx]);
+  const events = [];
+  if (outcome === "skipped") events.push(ev(`Гравець ${seatTag(order[idx])} не взяв слово.`, "day"));
+  let i = idx + 1;
+  while (i < order.length && !aliveSeats.includes(order[i])) i++;
+  if (i < order.length) {
+    events.push(ev(`Слово пропонується гравцю ${seatTag(order[i])}.`, "day"));
+    return { phase: "takefloor", day, data: { order, idx: i, spoke, skipped }, seconds: t.takeFloor, events };
+  }
+  events.push(ev("Починається загальне обговорення.", "day"));
+  return { phase: "discussion", day, data: { spoke, skipped }, seconds: t.discussion, events };
 }
 
 // Наступна фаза після поточної. Повертає { phase, day, data, seconds, events }.
@@ -124,32 +146,19 @@ export function computeNext(g, aliveSeats, totalPlayers) {
       }
       const order = speechOrder(day, aliveSeats, totalPlayers);
       return {
-        phase: "speech",
+        phase: "takefloor",
         day,
-        data: { order, idx: 0 },
-        seconds: t.speech,
-        events: [ev(`Слово надається гравцю ${seatTag(order[0])}.`, "day")],
+        data: { order, idx: 0, spoke: [], skipped: [] },
+        seconds: t.takeFloor,
+        events: [ev(`Слово пропонується гравцю ${seatTag(order[0])}.`, "day")],
       };
     }
-    case "speech": {
-      const { order, idx } = g.phaseData;
-      if (idx + 1 < order.length) {
-        return {
-          phase: "speech",
-          day,
-          data: { order, idx: idx + 1 },
-          seconds: t.speech,
-          events: [ev(`Слово надається гравцю ${seatTag(order[idx + 1])}.`, "day")],
-        };
-      }
-      return {
-        phase: "discussion",
-        day,
-        data: null,
-        seconds: t.discussion,
-        events: [ev("Починається загальне обговорення.", "day")],
-      };
-    }
+    // гравець не встиг узяти слово — пропускає промову
+    case "takefloor":
+      return nextSpeaker(g, aliveSeats, t, "skipped", ev);
+    // промова закінчилась (час вийшов або гравець завершив її)
+    case "speech":
+      return nextSpeaker(g, aliveSeats, t, "spoke", ev);
     case "discussion":
       if (day === 1) {
         return {
@@ -328,6 +337,10 @@ export async function playerLeftGame(db, gameId, userId) {
       text: `Гравець ${seatTag(p.seat)} покинув гру.`,
     });
   }
+  // якщо вийшов той, хто зараз говорить / має взяти слово — передаємо слово далі
+  if (p?.seat && g && (g.phase === "takefloor" || g.phase === "speech") && g.phaseData?.order?.[g.phaseData.idx] === p.seat) {
+    await db.update(games).set({ phaseEndsAt: new Date() }).where(eq(games.id, gameId));
+  }
   await resyncPause(db, gameId);
 }
 
@@ -426,6 +439,8 @@ export async function getGameView(db, gameId, userId) {
     .where(eq(gameEvents.gameId, gameId))
     .orderBy(asc(gameEvents.id));
 
+  const dayInfo = await getDayView(db, g, rows, userId);
+
   return {
     phase: g.phase,
     day: g.day,
@@ -436,6 +451,7 @@ export async function getGameView(db, gameId, userId) {
     paused: g.pausedRemainingMs != null,
     remainingMs: g.pausedRemainingMs,
     night,
+    dayInfo,
     me: me ? { seat: me.seat, role: me.role, alive: me.alive && me.status === "accepted" } : null,
     players,
     events: events

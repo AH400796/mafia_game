@@ -5,6 +5,7 @@ import { users, games, gamePlayers, appSettings } from "../db/schema";
 import { advanceIfDue, getGameView, initGame, playerLeftGame } from "./engine";
 import { botsAct } from "./night";
 import { cleanupStale } from "./presence";
+import { botsDayAct } from "./day";
 import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS, OFFLINE_AFTER_MS } from "./gameConfig";
 
 function isUniqueViolation(e) {
@@ -28,6 +29,11 @@ async function getActiveGame(db, userId) {
     .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true)))
     .limit(1);
   return row || null;
+}
+
+export async function getGameIdOf(db, userId) {
+  const g = await getActiveGame(db, userId);
+  return g ? g.gameId : null;
 }
 
 // Ігри, де лишились самі боти (люди вийшли), закриваємо — боти знову вільні.
@@ -115,7 +121,11 @@ export async function getLobbyState(db, userId) {
     if (mine.status === "active") {
       await advanceIfDue(db, mine.gameId);
       const [cur] = await db.select().from(games).where(eq(games.id, mine.gameId));
-      if (cur) await botsAct(db, cur);
+      if (cur) {
+        await botsAct(db, cur);
+        await botsDayAct(db, cur);
+        await advanceIfDue(db, mine.gameId);
+      }
       game.play = await getGameView(db, mine.gameId, userId);
     }
     return { waiting: false, invitation: null, game };

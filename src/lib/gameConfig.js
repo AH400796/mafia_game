@@ -105,6 +105,7 @@ export const PHASE_INFO = {
   prep_morning: { title: "Приготуйтесь до ранку", period: "night", sub: "Місто прокидається" },
   news: { title: "Ранкові новини", period: "day", sub: "Що сталося вночі", until: "До обговорень" },
   prep_talk: { title: "Приготуйтесь до обговорень", period: "day", sub: "Скоро почнуться промови" },
+  takefloor: { title: "Промови", period: "day", sub: "Слово пропонується гравцю", until: "Час узяти слово" },
   speech: { title: "Промови", period: "day", sub: "Говорить гравець", until: "Кінець промови" },
   lastword: { title: "Прощальне слово", period: "day", sub: "Говорить гравець", until: "Кінець слова" },
   discussion: { title: "Загальне обговорення", period: "day", sub: "Версії, питання, дискусія", until: "До голосування" },
