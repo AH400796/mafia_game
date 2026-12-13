@@ -205,9 +205,8 @@ const Card = styled.button`
   border-radius: 12px;
   font-family: inherit;
   cursor: pointer;
-  outline: ${(p) => (p.$armed ? "3px dotted #17130a" : "none")};
-  outline-offset: -9px;
-  filter: ${(p) => (p.$armed ? "brightness(1.12)" : "none")};
+  filter: ${(p) => (p.$armed ? "brightness(1.18)" : "none")};
+  box-shadow: ${(p) => (p.$armed ? "0 0 16px 2px rgba(224, 160, 48, 0.55)" : "none")};
   .ico {
     flex: 0 0 ${(p) => (p.$compact ? 48 : 72)}px;
     display: flex;
@@ -795,6 +794,7 @@ export default function GameScreen({ game, onChanged }) {
                   .map((p) => (
                     <div key={p.seat} className={p.alive ? "" : "dead"}>
                       №{fmtSeat(p.seat)} · {p.login} — <b>{ROLE_NAMES[p.role]}</b>
+                      {p.promotedBoss ? " (згодом Бос)" : ""}
                       {p.left ? " (вийшов)" : p.alive ? "" : " ✕"}
                     </div>
                   ))}

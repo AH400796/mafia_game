@@ -100,7 +100,7 @@ function Detail({ id, onBack, onClose }) {
           <Roles>
             {data.players.map((p) => (
               <div key={p.seat} className={p.alive ? "" : "dead"}>
-                №{fmtSeat(p.seat)} · {p.login} — <b>{ROLE_NAMES[p.role]}</b>
+                №{fmtSeat(p.seat)} · {p.login} — <b>{ROLE_NAMES[p.role]}</b>{p.promotedBoss ? " (згодом Бос)" : ""}
                 {p.left ? " (вийшов)" : ""}
               </div>
             ))}

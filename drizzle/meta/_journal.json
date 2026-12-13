@@ -57,6 +57,13 @@
       "when": 1797157257399,
       "tag": "0007_keen_rawhide_kid",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797172665386,
+      "tag": "0008_crazy_sasquatch",
+      "breakpoints": true
     }
   ]
 }

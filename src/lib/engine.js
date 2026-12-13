@@ -423,6 +423,7 @@ export async function getGameView(db, gameId, userId) {
       userId: gamePlayers.userId,
       seat: gamePlayers.seat,
       role: gamePlayers.role,
+      initialRole: gamePlayers.initialRole,
       status: gamePlayers.status,
       alive: gamePlayers.alive,
       paused: gamePlayers.paused,
@@ -452,7 +453,13 @@ export async function getGameView(db, gameId, userId) {
     left: r.status === "left",
     paused: r.paused,
     offline: !r.isBot && r.status === "accepted" && Date.now() - new Date(r.lastSeenAt).getTime() > OFFLINE_AFTER_MS,
-    role: g.status === "finished" || r.userId === userId || (viewerMafia && mafiaTeam(r)) ? r.role : null,
+    role:
+      g.status === "finished"
+        ? r.initialRole ?? r.role // після гри показуємо початкові ролі
+        : r.userId === userId || (viewerMafia && mafiaTeam(r))
+          ? r.role
+          : null,
+    promotedBoss: g.status === "finished" && r.initialRole != null && r.role === "boss" && r.initialRole !== "boss",
   }));
 
   // нічні вибори: свої + (для мафії) вибори команди

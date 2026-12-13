@@ -40,7 +40,7 @@ export async function finishGame(db, gameId, winner) {
   await db.update(gamePlayers).set({ paused: false }).where(eq(gamePlayers.gameId, gameId));
 
   const players = await db
-    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, role: gamePlayers.role })
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, role: gamePlayers.role, initialRole: gamePlayers.initialRole })
     .from(gamePlayers)
     .where(and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.status, "accepted")));
   const byId = new Map(players.map((p) => [p.userId, p]));
@@ -54,7 +54,8 @@ export async function finishGame(db, gameId, winner) {
     const actor = byId.get(a.actorId);
     const target = byId.get(a.targetId);
     if (!actor || !target) continue;
-    const line = `${ROLE_NAMES[actor.role]} ${tag(actor.seat)} — ${ACTION_KINDS[a.kind].label.toLowerCase()}: ${tag(target.seat)}`;
+    const actorRole = a.kind === "shot" || a.kind === "boss_check" ? "boss" : actor.initialRole ?? actor.role;
+    const line = `${ROLE_NAMES[actorRole]} ${tag(actor.seat)} — ${ACTION_KINDS[a.kind].label.toLowerCase()}: ${tag(target.seat)}`;
     nights.set(a.night, [...(nights.get(a.night) || []), line]);
   }
   const mk = (text) => ({ gameId, day, period: "day", text });
@@ -65,7 +66,7 @@ export async function finishGame(db, gameId, winner) {
   }
   const roleLine = players
     .sort((a, b) => a.seat - b.seat)
-    .map((p) => `${tag(p.seat)} — ${ROLE_NAMES[p.role]}`)
+    .map((p) => `${tag(p.seat)} — ${ROLE_NAMES[p.initialRole ?? p.role]}${p.initialRole && p.role === "boss" && p.initialRole !== "boss" ? " (згодом Бос)" : ""}`)
     .join("; ");
   rows.push(mk(`Ролі гравців: ${roleLine}.`));
   await db.insert(gameEvents).values(rows);

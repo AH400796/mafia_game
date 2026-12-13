@@ -368,7 +368,7 @@ export async function startGame(db, creatorId, rolesInput) {
   for (let i = 0; i < n; i++) {
     await db
       .update(gamePlayers)
-      .set({ role: roles[i], seat: seats[i] })
+      .set({ role: roles[i], initialRole: roles[i], seat: seats[i] })
       .where(eq(gamePlayers.id, players[i].id));
   }
   // запрошення без відповіді (і відмови) більше не потрібні
@@ -422,6 +422,7 @@ export async function getHistoryGame(db, userId, gameId) {
       userId: gamePlayers.userId,
       seat: gamePlayers.seat,
       role: gamePlayers.role,
+      initialRole: gamePlayers.initialRole,
       alive: gamePlayers.alive,
       status: gamePlayers.status,
       login: users.login,
@@ -437,7 +438,7 @@ export async function getHistoryGame(db, userId, gameId) {
     winner: g.winner,
     startedAt: g.startedAt,
     finishedAt: g.finishedAt,
-    players: rows.map((r) => ({ seat: r.seat, login: r.login, role: r.role, alive: r.alive && r.status === "accepted", left: r.status === "left" })),
+    players: rows.map((r) => ({ seat: r.seat, login: r.login, role: r.initialRole ?? r.role, promotedBoss: r.initialRole != null && r.role === "boss" && r.initialRole !== "boss", alive: r.alive && r.status === "accepted", left: r.status === "left" })),
     events: events.map((e) => ({
       id: e.id,
       day: e.day,

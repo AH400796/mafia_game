@@ -62,6 +62,7 @@ export const gamePlayers = pgTable(
     status: varchar("status", { length: 16 }).notNull().default("invited"),
     active: boolean("active").notNull().default(false),
     role: varchar("role", { length: 16 }), // boss | mafia | sheriff | doctor | maniac | lawyer | mayor | civilian
+    initialRole: varchar("initial_role", { length: 16 }), // роль, видана на старті (role може змінитись: новий Бос)
     seat: integer("seat"), // випадковий номер 1..N (після старту гри)
     alive: boolean("alive").notNull().default(true),
     paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
