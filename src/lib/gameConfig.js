@@ -116,7 +116,7 @@ export const PHASE_INFO = {
 
 // Нічні дії: назва кнопки, чи можна обрати себе, чи не можна обирати того ж двічі поспіль, позначка на іконці.
 export const ACTION_KINDS = {
-  mark: { label: "Позначити потенційну жертву", self: false, noRepeat: false, mark: "⌖", color: "#c0544f" },
+  mark: { label: "Потенційна жертва", self: false, noRepeat: false, mark: "⌖", color: "#c0544f" },
   shot: { label: "Обрати жертву", self: false, noRepeat: false, mark: "🎯", color: "#8a3030" },
   boss_check: { label: "Перевірка на шерифа", self: false, noRepeat: false, mark: "🔍", color: "#3a4a7a" },
   knife: { label: "Нічна жертва", self: true, noRepeat: false, mark: "🔪", color: "#6a3a5a" },
