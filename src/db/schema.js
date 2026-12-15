@@ -68,6 +68,7 @@ export const gamePlayers = pgTable(
     paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
     isMayor: boolean("is_mayor").notNull().default(false), // таємний титул мера (може лежати поверх будь-якої мирної ролі)
     canCheck: boolean("can_check").notNull().default(true), // Бос: чи може перевіряти шерифа (новобраний Бос — ні)
+    deathCause: varchar("death_cause", { length: 32 }), // як загинув: mafia | maniac | mafia,maniac | vote (бачать усі)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -140,6 +141,7 @@ export const nightActions = pgTable(
     actorId: integer("actor_id").notNull(),
     kind: varchar("kind", { length: 12 }).notNull(), // mark | shot | boss_check | knife | heal | check | protect
     targetId: integer("target_id").notNull(),
+    result: varchar("result", { length: 8 }), // ok | fail — результат дії (пишеться, коли дію розв'язано)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [unique("night_actions_unique").on(t.gameId, t.night, t.actorId, t.kind)]

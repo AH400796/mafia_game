@@ -64,6 +64,13 @@
       "when": 1797172665386,
       "tag": "0008_crazy_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797362148733,
+      "tag": "0009_boring_guardsmen",
+      "breakpoints": true
     }
   ]
 }

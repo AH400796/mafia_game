@@ -101,7 +101,7 @@ async function teamEvent(db, g, text) {
 
 // Розв'язання ночі (без змін у базі): хто загине і які приватні повідомлення отримають гравці.
 export async function resolveNight(db, g) {
-  if (g.day < 2) return { deaths: [], causes: [], privateEvents: [] };
+  if (g.day < 2) return { deaths: [], causes: [], privateEvents: [], results: [] };
   const players = await alivePlayers(db, g.id);
   const bySeatId = new Map(players.map((p) => [p.userId, p]));
   const acts = await db
@@ -181,16 +181,35 @@ export async function resolveNight(db, g) {
     .map((id) => ({ seat: bySeatId.get(id)?.seat, by: causeOf.get(id) }))
     .filter((c) => c.seat != null)
     .sort((a, b) => a.seat - b.seat);
-  return { deaths, causes, privateEvents };
+  // результат кожної дії (для сірих/жовтих статусів на іконках); приціл (mark) — тимчасовий, без результату
+  const results = [];
+  for (const a of acts) {
+    let ok;
+    if (a.kind === "shot") ok = !!causeOf.get(a.targetId)?.includes("mafia");
+    else if (a.kind === "knife") ok = !!causeOf.get(a.targetId)?.includes("maniac");
+    else if (a.kind === "heal") ok = saved.some((x) => x.target === a.targetId);
+    else if (a.kind === "check" || a.kind === "boss_check") ok = true;
+    else continue;
+    results.push({ actorId: a.actorId, kind: a.kind, ok });
+  }
+  return { deaths, causes, privateEvents, results };
 }
 
 // Ранок: убиті вибувають. Якщо загинув Бос — випадковий мафіозі стає новим Босом.
-export async function applyDeaths(db, g, deaths) {
+// causes: [{ seat, by: ["mafia"|"maniac"|"vote"] }] — запам'ятовуємо, як загинув гравець.
+export async function applyDeaths(db, g, deaths, causes = []) {
   if (!deaths.length) return [];
   await db
     .update(gamePlayers)
     .set({ alive: false, paused: false })
     .where(and(eq(gamePlayers.gameId, g.id), inArray(gamePlayers.seat, deaths)));
+  for (const c of causes) {
+    if (!c?.seat || !c.by?.length) continue;
+    await db
+      .update(gamePlayers)
+      .set({ deathCause: c.by.join(",") })
+      .where(and(eq(gamePlayers.gameId, g.id), eq(gamePlayers.seat, c.seat)));
+  }
 
   const extra = [];
   const dead = await db

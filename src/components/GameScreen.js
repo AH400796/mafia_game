@@ -24,15 +24,8 @@ const Strip = styled.div`
   gap: 10px 12px;
 `;
 
-const Cell = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  opacity: ${(p) => (p.$out ? 0.5 : 1)};
-  filter: ${(p) => (p.$out ? "grayscale(1)" : "none")};
-`;
-
+// Згасання (вибув / недоступна ціль / не в мережі) — лише для обличчя, ніка й номера; статуси лишаються яскравими
+const fade = (p) => (p.$fade ? `opacity: ${p.$fade}; filter: ${p.$gray ? "grayscale(1)" : "none"};` : "");
 const Nick = styled.div`
   max-width: 100%;
   font-size: 13px;
@@ -40,6 +33,7 @@ const Nick = styled.div`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  ${fade}
 `;
 
 const Icon = styled.div`
@@ -52,11 +46,37 @@ const Icon = styled.div`
   justify-content: center;
   background: ${(p) => (p.$me ? "#241d0e" : "transparent")};
   border: 2px solid ${(p) => (p.$me ? theme.accent : p.$mate ? "#c0544f" : "transparent")};
+  transition: transform 0.12s ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
   svg {
     height: ${(p) => (p.$compact ? "120px" : "150px")}; /* висота силуету */
     width: auto;
     margin-bottom: 6px;
   }
+`;
+
+const Cell = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  padding-bottom: 16px; /* місце під статус-кружки внизу іконки */
+  &:hover {
+    z-index: 5;
+  }
+  ${(p) => (p.$pick ? `&:hover ${Icon} { transform: scale(1.08); }` : "")}
+`;
+
+const FaceWrap = styled.div`
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  ${fade}
 `;
 
 const RoleTag = styled.span`
@@ -91,7 +111,65 @@ const Num = styled.div`
   font-size: ${(p) => (p.$compact ? "18px" : "22px")};
   font-weight: 700;
   color: ${(p) => (p.$me ? theme.accent : theme.text)};
+  ${fade}
 `;
+
+/* ---------- статуси на іконках гравців ---------- */
+const C_YELLOW = theme.accent;
+const C_DARK = "#12141c";
+const C_RED = "#c0392b";
+const C_GREEN = "#3fa34d";
+
+const KIND_ICON = {
+  mark: "/status/aim.png",
+  shot: "/actions/shot.png",
+  knife: "/actions/knife.png",
+  heal: "/actions/heal.png",
+  check: "/actions/check.png",
+  boss_check: "/actions/boss_check.png",
+  protect: "/actions/protect.png",
+};
+const KIND_BORDER = { shot: C_RED, knife: C_RED, heal: "#2e9e5b", check: "#4a7bd6", boss_check: "#4a7bd6", protect: "#4a7bd6" };
+const DEATH_ICON = { mafia: "/actions/shot.png", maniac: "/actions/knife.png", vote: "/status/noose.png" };
+const DEATH_TITLE = { mafia: "Убитий мафією", maniac: "Зарізаний маніяком", vote: "Повішений за вироком міста" };
+const MARK_DONE = { heal: "Лікування", check: "Перевірка", boss_check: "Перевірка Боса", protect: "Захист", shot: "Постріл", knife: "Удар" };
+
+const StatusRow = styled.div`
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+  pointer-events: none;
+  ${(p) => (p.$top ? "top: 6px; left: 6px; right: 6px; justify-content: flex-start;" : "bottom: -16px; justify-content: center;")}
+`;
+
+const Circle = styled.span`
+  box-sizing: border-box;
+  width: ${(p) => (p.$compact ? 30 : 36)}px;
+  height: ${(p) => (p.$compact ? 30 : 36)}px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: ${(p) => p.$bg};
+  border: 3px solid ${(p) => p.$border};
+  img {
+    width: 62%;
+    height: 62%;
+    object-fit: contain;
+    opacity: ${(p) => (p.$gray ? 0.55 : 1)};
+  }
+`;
+
+function StatusCircle({ s, compact }) {
+  return (
+    <Circle $bg={s.bg} $border={s.border} $gray={s.gray} $compact={compact} title={s.title}>
+      <img src={s.src} alt="" />
+    </Circle>
+  );
+}
 
 // Силует гравця (SVG користувача); колір і контур задає статус
 const SIL_PATH =
@@ -269,39 +347,6 @@ const Flag = styled.span`
   font-size: 16px;
   background: #5a2a2a;
   border: 2px solid ${theme.bg};
-`;
-
-const Spoke = styled.span`
-  position: absolute;
-  bottom: -6px;
-  left: -6px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: ${theme.green};
-  background: ${theme.bg};
-  border: 2px solid ${theme.green};
-`;
-
-const MarkBadge = styled.span`
-  position: absolute;
-  top: -6px;
-  left: ${(p) => -6 + p.$i * 24}px;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  background: ${(p) => p.$bg};
-  border: 2px solid ${theme.bg};
-  z-index: 2;
 `;
 
 const CardRow = styled.div`
@@ -601,7 +646,7 @@ function hint(play, me) {
     case "speech":
       return "Йдуть промови. Слово по черзі; висувати кандидатів можна лише під час своєї промови.";
     case "voting":
-      return "Відкрите голосування: оберіть одного з кандидатів. Голос можна змінити до кінця таймера.";
+      return "Відкрите голосування: натисніть урну й оберіть одного з кандидатів. Голос можна змінити до кінця таймера.";
     default:
       return "";
   }
@@ -639,20 +684,33 @@ export default function GameScreen({ game, onChanged }) {
   const dayInfo = play.dayInfo;
   const nominees = dayInfo?.nominees || [];
   const spokeSet = new Set(dayInfo?.spoke || []);
+  // бюлетень на висунутих: від висування до кінця голосування
+  const ballotSet = new Set(
+    ["takefloor", "speech", "discussion", "prep_vote", "voting"].includes(play.phase)
+      ? play.voting?.nominees || nominees
+      : []
+  );
 
   // ---- нічні дії ----
   const night = play.night;
   const [armed, setArmed] = useState(null); // який вид дії зараз "тримаємо" для вибору цілі
   useEffect(() => {
-    if (!night?.open && armed !== "nominate") setArmed(null);
-    if (armed === "nominate" && !play.dayInfo?.canNominate) setArmed(null);
+    if (!armed) return;
+    const keep =
+      armed === "nominate"
+        ? !!play.dayInfo?.canNominate
+        : armed === "vote"
+          ? !!play.voting?.open
+          : !!play.night?.open;
+    if (!keep) setArmed(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [night?.open, play.phase, play.dayInfo?.canNominate]);
+  }, [night?.open, play.phase, play.dayInfo?.canNominate, play.voting?.open]);
 
-  const marks = {}; // номер -> [{ kind }]
+  const pending = {}; // номер -> [kind] — поточні (тимчасові) вибори цієї ночі: приціл мафії, мій вибір
   const addMark = (seat, kind) => {
     if (seat == null) return;
-    (marks[seat] = marks[seat] || []).push(kind);
+    const arr = (pending[seat] = pending[seat] || []);
+    if (!arr.includes(kind)) arr.push(kind);
   };
   if (night) {
     for (const [kind, seat] of Object.entries(night.mine || {})) addMark(seat, kind);
@@ -660,12 +718,19 @@ export default function GameScreen({ game, onChanged }) {
   }
 
   const voting = play.voting;
+  // Голос: клік на іншого кандидата переносить голос; клік на того самого нічого не змінює
+  // (щоб випадковий даблклік не знімав голос).
   async function vote(p) {
+    if (voting.myVote === p.seat) {
+      setArmed(null);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await post("/api/game/vote", { targetSeat: voting.myVote === p.seat ? null : p.seat });
+      await post("/api/game/vote", { targetSeat: p.seat });
       playSound("select");
+      setArmed(null);
     } catch (e) {
       setError(e.message);
     }
@@ -674,7 +739,7 @@ export default function GameScreen({ game, onChanged }) {
   }
 
   function canPick(p) {
-    if (voting?.open && !armed) return voting.nominees.includes(p.seat);
+    if (armed === "vote") return !!voting?.open && p.alive && voting.nominees.includes(p.seat);
     if (armed === "nominate") return !!dayInfo?.canNominate && p.alive;
     if (!armed || !night?.open || !p.alive) return false;
     const meta = ACTION_KINDS[armed];
@@ -699,7 +764,7 @@ export default function GameScreen({ game, onChanged }) {
 
   async function pick(p) {
     if (!canPick(p)) return;
-    if (voting?.open && !armed) return vote(p);
+    if (armed === "vote") return vote(p);
     if (armed === "nominate") {
       await dayAction("nominate", dayInfo.myNomination === p.seat ? null : p.seat);
       setArmed(null);
@@ -862,43 +927,81 @@ export default function GameScreen({ game, onChanged }) {
           const out = !p.alive;
           const fill = p.isMe ? "#3a3220" : mate ? "#3a2326" : "#2b2e33";
           const stroke = p.isMe ? theme.accent : mate ? "#c0544f" : "#454a52";
+          const pick_ = canPick(p);
+          const dim = !!armed && !pick_ && p.alive;
+          const compact = n > 10;
+          const grayV = out || dim;
+          const fadeV = out ? 0.5 : dim ? 0.4 : p.offline ? 0.55 : 0;
+
+          // тимчасові статуси (угорі): приціл/мій вибір ночі, бюлетень, мікрофон
+          const top = [];
+          for (const kind of pending[p.seat] || []) {
+            top.push({ src: KIND_ICON[kind], bg: C_YELLOW, border: C_DARK, title: ACTION_KINDS[kind].label });
+          }
+          if (!out && ballotSet.has(p.seat)) {
+            top.push({ src: "/status/ballot.png", bg: C_YELLOW, border: C_DARK, title: "Висунутий на голосування" });
+          }
+          if (speaker === p.seat && (play.phase === "speech" || play.phase === "lastword")) {
+            top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
+          } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
+            top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
+          }
+          // постійні статуси (унизу): як загинув (бачать усі) + мої дії над цим гравцем
+          const bottom = (p.deathCause || []).map((c) => ({
+            src: DEATH_ICON[c],
+            bg: C_YELLOW,
+            border: C_RED,
+            title: DEATH_TITLE[c],
+          }));
+          for (const m of (play.marks || []).filter((x) => x.seat === p.seat)) {
+            bottom.push(
+              m.ok
+                ? { src: KIND_ICON[m.kind], bg: C_YELLOW, border: KIND_BORDER[m.kind], title: `${MARK_DONE[m.kind]}: вдало` }
+                : { src: KIND_ICON[m.kind], bg: "#6b7078", border: "#8d939c", gray: true, title: `${MARK_DONE[m.kind]}: безуспішно` }
+            );
+          }
           return (
             <Cell
               key={p.seat}
-              $out={out}
+              $pick={pick_}
               onClick={() => pick(p)}
-              style={{
-                ...(canPick(p) ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : null),
-                ...(p.offline && !out ? { opacity: 0.55 } : null),
-              }}
+              style={pick_ ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : undefined}
             >
-              <Nick title={p.name}>{p.name}</Nick>
-              <Num $me={p.isMe} $compact={n > 10}>{fmtSeat(p.seat)}</Num>
-              <Icon $me={p.isMe} $mate={mate} $compact={n > 10}>
-                <PlayerFace
-                  p={p}
-                  known={p.isMe || mate}
-                  finished={play.finished}
-                  revealed={revealed}
-                  flipIndex={flipOrder.get(p.seat) ?? 0}
-                  fill={fill}
-                  stroke={stroke}
-                />
-                {(marks[p.seat] || []).map((kind, i) => (
-                  <MarkBadge key={kind + i} $i={i} $bg={ACTION_KINDS[kind].color} title={ACTION_KINDS[kind].label}>
-                    {ACTION_KINDS[kind].mark}
-                  </MarkBadge>
-                ))}
+              <Nick title={p.name} $fade={fadeV} $gray={grayV}>{p.name}</Nick>
+              <Num $me={p.isMe} $compact={compact} $fade={fadeV} $gray={grayV}>{fmtSeat(p.seat)}</Num>
+              <Icon $me={p.isMe} $mate={mate} $compact={compact}>
+                <FaceWrap $fade={fadeV} $gray={grayV}>
+                  <PlayerFace
+                    p={p}
+                    known={p.isMe || mate}
+                    finished={play.finished}
+                    revealed={revealed}
+                    flipIndex={flipOrder.get(p.seat) ?? 0}
+                    fill={fill}
+                    stroke={stroke}
+                  />
+                </FaceWrap>
+                {top.length > 0 && (
+                  <StatusRow $top>
+                    {top.map((t, i) => (
+                      <StatusCircle key={i} s={t} compact={compact} />
+                    ))}
+                  </StatusRow>
+                )}
+                {bottom.length > 0 && (
+                  <StatusRow>
+                    {bottom.map((t, i) => (
+                      <StatusCircle key={i} s={t} compact={compact} />
+                    ))}
+                  </StatusRow>
+                )}
                 {out && <Badge $bg="#5a2a2a">✕</Badge>}
-                {!out && speaker === p.seat && play.phase !== "takefloor" && <Badge $bg="#2a4a3a">🎤</Badge>}
                 {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
                 {!out && voting && voting.nominees.includes(p.seat) && (
                   <Flag title="Голосів">
                     {voting.voters[p.seat]?.length ?? 0}
                   </Flag>
                 )}
-                {!out && !voting && nominees.includes(p.seat) && <Flag title="Висунутий кандидат">🚩</Flag>}
-                {!out && spokeSet.has(p.seat) && <Spoke title="Уже виступив(ла)">✓</Spoke>}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
                   <Badge $bg="#4a4a4a" title="Не в мережі">💤</Badge>
@@ -943,29 +1046,33 @@ export default function GameScreen({ game, onChanged }) {
           ) : voting?.open ? (
             <>
               <CardRow>
-                {voting.nominees.map((s) => {
-                  const pl = play.players.find((x) => x.seat === s);
-                  const vs = voting.voters[s] || [];
-                  return (
-                    <ActionCard
-                      key={s}
-                      compact
-                      name="vote"
-                      icon="🗳"
-                      title={`№ ${fmtSeat(s)} · ${pl?.name}`}
-                      value={`${vs.length} гол.${vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}`}
-                      armed={voting.myVote === s}
-                      disabled={busy}
-                      onClick={() => vote({ seat: s })}
-                    />
-                  );
-                })}
+                <ActionCard
+                  name="vote"
+                  icon="🗳"
+                  title="Голосувати"
+                  value={voting.myVote != null ? `№ ${fmtSeat(voting.myVote)}` : null}
+                  armed={armed === "vote"}
+                  disabled={busy}
+                  onClick={() => setArmed(armed === "vote" ? null : "vote")}
+                />
               </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
-                {voting.myVote != null
-                  ? "Ваш голос враховано. Натисніть на обраного ще раз — зняти голос, або на іншого — змінити."
-                  : "Оберіть кандидата. Не проголосували — голос пропущено."}
+                {armed === "vote"
+                  ? "Натисніть на кандидата зверху. Обрати іншого — голос переміститься."
+                  : voting.myVote != null
+                    ? "Ваш голос враховано. Щоб змінити, натисніть урну й оберіть іншого кандидата."
+                    : "Натисніть урну, потім оберіть кандидата. Не проголосували — голос пропущено."}
               </div>
+              {voting.nominees.map((s) => {
+                const pl = play.players.find((x) => x.seat === s);
+                const vs = voting.voters[s] || [];
+                return (
+                  <NewsLine key={s}>
+                    № {fmtSeat(s)} · {pl?.name} — {vs.length} гол.
+                    {vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}
+                  </NewsLine>
+                );
+              })}
             </>
           ) : dayInfo?.canTake ? (
             <>

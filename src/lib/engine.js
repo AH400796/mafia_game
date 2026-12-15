@@ -8,6 +8,7 @@ import { nightActions } from "../db/schema";
 import { getDayView } from "./day";
 import { loadNominees, resolveVote, getVoteView } from "./vote";
 import { winnerIfDead, finishGame } from "./win";
+import { getMarks } from "./marks";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
 
@@ -286,6 +287,33 @@ export async function advanceIfDue(db, gameId) {
       return;
     }
 
+    // результати нічних дій і захисту адвоката — для статусів на іконках
+    for (const r of nightResult?.results || []) {
+      await db
+        .update(nightActions)
+        .set({ result: r.ok ? "ok" : "fail" })
+        .where(
+          and(
+            eq(nightActions.gameId, gameId),
+            eq(nightActions.night, g.day),
+            eq(nightActions.actorId, r.actorId),
+            eq(nightActions.kind, r.kind)
+          )
+        );
+    }
+    if (extra.voteResult?.savedId != null) {
+      await db
+        .update(nightActions)
+        .set({ result: "ok" })
+        .where(
+          and(
+            eq(nightActions.gameId, gameId),
+            eq(nightActions.night, g.day),
+            eq(nightActions.kind, "protect"),
+            eq(nightActions.targetId, extra.voteResult.savedId)
+          )
+        );
+    }
     if (nightResult?.privateEvents.length) {
       await db
         .insert(gameEvents)
@@ -294,9 +322,11 @@ export async function advanceIfDue(db, gameId) {
     // ранок / шибениця: загиблі вибувають, при загибелі Боса чи мера призначається новий
     let extraEvents = [];
     if (g.phase === "prep_morning") {
-      extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || []);
+      extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || [], g.phaseData?.causes || []);
     } else if (g.phase === "voting" && extra.voteResult?.executed != null) {
-      extraEvents = await applyDeaths(db, g, [extra.voteResult.executed]);
+      extraEvents = await applyDeaths(db, g, [extra.voteResult.executed], [
+        { seat: extra.voteResult.executed, by: ["vote"] },
+      ]);
     }
     if (next.events.length) {
       await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));
@@ -429,6 +459,7 @@ export async function getGameView(db, gameId, userId) {
       paused: gamePlayers.paused,
       canCheck: gamePlayers.canCheck,
       isMayor: gamePlayers.isMayor,
+      deathCause: gamePlayers.deathCause,
       login: users.login,
       name: users.name,
       isBot: users.isBot,
@@ -452,6 +483,7 @@ export async function getGameView(db, gameId, userId) {
     alive: r.alive && r.status === "accepted",
     left: r.status === "left",
     paused: r.paused,
+    deathCause: r.deathCause ? r.deathCause.split(",") : [],
     offline: !r.isBot && r.status === "accepted" && Date.now() - new Date(r.lastSeenAt).getTime() > OFFLINE_AFTER_MS,
     role:
       g.status === "finished"
@@ -532,6 +564,7 @@ export async function getGameView(db, gameId, userId) {
     paused: g.pausedRemainingMs != null,
     remainingMs: g.pausedRemainingMs,
     night,
+    marks: await getMarks(db, g, rows, userId),
     dayInfo,
     voting,
     me: me ? { seat: me.seat, role: me.role, isMayor: me.isMayor, alive: me.alive && me.status === "accepted" } : null,

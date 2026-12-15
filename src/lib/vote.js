@@ -78,7 +78,7 @@ export async function resolveVote(db, g) {
     .where(and(eq(nightActions.gameId, g.id), eq(nightActions.night, g.day), eq(nightActions.kind, "protect")));
   if (prot && cand && prot.targetId === cand.userId) {
     events.push(`Гравця ${tag(candidate)} засуджено до шибениці, але його врятував адвокат. Ніхто не страчений.`);
-    return { executed: null, events };
+    return { executed: null, events, savedId: cand.userId };
   }
   events.push(`Гравця ${tag(candidate)} засуджено до шибениці.`);
   return { executed: candidate, events };
