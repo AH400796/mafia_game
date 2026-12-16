@@ -108,6 +108,7 @@ const Badge = styled.span`
 `;
 
 const Num = styled.div`
+font-family: var(--font-playfair), serif;
   font-size: ${(p) => (p.$compact ? "18px" : "22px")};
   font-weight: 700;
   color: ${(p) => (p.$me ? theme.accent : theme.text)};
@@ -392,13 +393,14 @@ const Card = styled.button`
     text-align: center;
   }
   .title {
-    font-size: ${(p) => (p.$compact ? 20 : 30)}px;
+    font-size: ${(p) => (p.$compact ? 18 : 24)}px;
     line-height: 1.1;
   }
   .val {
+    font-family: var(--font-playfair), serif;
     font-size: ${(p) => (p.$compact ? 16 : 28)}px;
-    font-weight: 600;
-    color: #1f6b00;
+    font-weight: 800;
+    color: #231f20;
   }
   .val.none {
     font-size: ${(p) => (p.$compact ? 14 : 18)}px;
@@ -964,7 +966,7 @@ export default function GameScreen({ game, onChanged }) {
               style={pick_ ? { cursor: "pointer", outline: `2px dashed ${theme.accent}`, outlineOffset: 4, borderRadius: 14 } : undefined}
             >
               <Nick title={p.name} $fade={fadeV} $gray={grayV}>{p.name}</Nick>
-              <Num $me={p.isMe} $compact={compact} $fade={fadeV} $gray={grayV}>{fmtSeat(p.seat)}</Num>
+              <Num $me={p.isMe} $compact={compact} $fade={fadeV} $gray={grayV}>№ {fmtSeat(p.seat)}</Num>
               <Icon $me={p.isMe} $mate={mate} $compact={compact}>
                 <FaceWrap $fade={fadeV} $gray={grayV}>
                   <PlayerFace

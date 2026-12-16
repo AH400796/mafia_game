@@ -4,8 +4,7 @@ import Lobby from "@/components/Lobby";
 import { getCurrentUser } from "@/lib/session";
 
 const Wrap = styled.p`
-  display: flex;
-  /* flex-direction: column; */
+  display: flex;  
   justify-content: center;
   align-items: center;
   align-content: center;
