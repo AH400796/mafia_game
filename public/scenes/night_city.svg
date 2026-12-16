@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 184" width="100%" height="184" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- Градієнт нічного неба з легким сяйвом навколо місяця -->
+    <radialGradient id="skyGlow" cx="82%" cy="22%" r="45%" fx="82%" fy="22%">
+      <stop offset="0%" stop-color="#283556" />
+      <stop offset="40%" stop-color="#141b33" />
+      <stop offset="100%" stop-color="#090c1a" />
+    </radialGradient>
+
+    <!-- Світіння місяця -->
+    <radialGradient id="moonAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffbe6" stop-opacity="0.35" />
+      <stop offset="50%" stop-color="#a8c0ff" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#090c1a" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Градієнт димки на горизонті -->
+    <linearGradient id="horizonMist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e294a" stop-opacity="0" />
+      <stop offset="100%" stop-color="#1e294a" stop-opacity="0.45" />
+    </linearGradient>
+
+    <!-- Градієнт нічних хмаринок -->
+    <linearGradient id="cloudGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a4c7a" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#151d36" stop-opacity="0.12" />
+    </linearGradient>
+  </defs>
+
+  <style>
+    /* Мерехтіння зірок */
+    .star { fill: #ffffff; opacity: 0.7; }
+    .s1 { animation: twinkle 4s infinite ease-in-out; }
+    .s2 { animation: twinkle 6s infinite ease-in-out 1.5s; }
+    .s3 { animation: twinkle 5s infinite ease-in-out 3s; }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 0.95; }
+    }
+
+    /* Теплі вікна */
+    .win-on { fill: #ffd670; }
+    .win-warm { fill: #ffaa4c; }
+    .win-off { fill: #151c33; }
+
+    /* Анімація затухання світла */
+    .sleep-1 { animation: turnOff 20s infinite ease-in-out; }
+    .sleep-2 { animation: turnOff 26s infinite ease-in-out 8s; }
+    .sleep-3 { animation: turnOff 22s infinite ease-in-out 14s; }
+    .sleep-4 { animation: turnOff 30s infinite ease-in-out 5s; }
+
+    @keyframes turnOff {
+      0%, 45% { fill: #ffd670; opacity: 1; }
+      48%, 95% { fill: #151c33; opacity: 0.85; }
+      100% { fill: #ffd670; opacity: 1; }
+    }
+
+    /* Повільний рух хмаринок */
+    .cloud-1 { animation: drift1 95s linear infinite; }
+    .cloud-2 { animation: drift2 120s linear infinite; }
+    .cloud-3 { animation: drift3 85s linear infinite; }
+
+    @keyframes drift1 {
+      0% { transform: translateX(-250px); }
+      100% { transform: translateX(2150px); }
+    }
+    @keyframes drift2 {
+      0% { transform: translateX(600px); }
+      100% { transform: translateX(2550px); }
+    }
+    @keyframes drift3 {
+      0% { transform: translateX(1300px); }
+      100% { transform: translateX(3250px); }
+    }
+
+    /* Кіт: спокійна хода -> зупинка на краю -> різкий прямий стрибок -> знову хода */
+    .cat-runner {
+      animation: catStopAndJump 18s linear infinite;
+    }
+
+    .cat-tail {
+      transform-origin: 4px 10px;
+      animation: tailWag 1.3s ease-in-out infinite alternate;
+    }
+
+    @keyframes tailWag {
+      0% { transform: rotate(-14deg); }
+      100% { transform: rotate(20deg); }
+    }
+
+    @keyframes catStopAndJump {
+      0%    { transform: translate(1300px, 74px) rotate(0deg); opacity: 0; }
+      3%    { transform: translate(1305px, 74px) rotate(0deg); opacity: 1; }
+      14%   { transform: translate(1400px, 74px) rotate(0deg); }
+      21%   { transform: translate(1400px, 74px) rotate(0deg); }
+      24%   { transform: translate(1480px, 110px) rotate(-18deg); }
+      34%   { transform: translate(1545px, 88px) rotate(0deg); }
+      39%   { transform: translate(1545px, 88px) rotate(0deg); }
+      49%   { transform: translate(1610px, 110px) rotate(18deg); }
+      56%   { transform: translate(1610px, 110px) rotate(18deg); }
+      59%   { transform: translate(1680px, 82px) rotate(0deg); }
+      71%   { transform: translate(1785px, 82px) rotate(0deg); }
+      78%   { transform: translate(1785px, 82px) rotate(0deg); }
+      80.5% { transform: translate(1825px, 102px) rotate(0deg); }
+      95%   { transform: translate(1900px, 102px) rotate(0deg); opacity: 1; }
+      100%  { transform: translate(1912px, 102px) rotate(0deg); opacity: 0; }
+    }
+  </style>
+
+  <!-- Фон неба -->
+  <rect width="1920" height="184" fill="url(#skyGlow)" />
+
+  <!-- Зірки -->
+  <g>
+    <circle cx="120" cy="28" r="1.3" class="star s1" />
+    <circle cx="260" cy="45" r="1" class="star s2" />
+    <circle cx="410" cy="22" r="1.5" class="star s3" />
+    <circle cx="590" cy="38" r="1.1" class="star s1" />
+    <circle cx="740" cy="18" r="1.4" class="star s2" />
+    <circle cx="910" cy="42" r="1" class="star s3" />
+    <circle cx="1080" cy="25" r="1.5" class="star s1" />
+    <circle cx="1250" cy="50" r="1.2" class="star s2" />
+    <circle cx="1410" cy="20" r="1.3" class="star s3" />
+    <circle cx="1760" cy="32" r="1.4" class="star s1" />
+    <circle cx="1860" cy="55" r="1" class="star s2" />
+    <circle cx="190" cy="60" r="0.8" fill="#a8b8e0" opacity="0.5" />
+    <circle cx="500" cy="55" r="0.8" fill="#a8b8e0" opacity="0.4" />
+    <circle cx="830" cy="30" r="0.9" fill="#a8b8e0" opacity="0.5" />
+    <circle cx="1170" cy="40" r="0.8" fill="#a8b8e0" opacity="0.4" />
+    <circle cx="1690" cy="48" r="0.8" fill="#a8b8e0" opacity="0.5" />
+  </g>
+
+  <!-- Ледь помітний місяць та його ореол -->
+  <circle cx="1575" cy="42" r="85" fill="url(#moonAura)" />
+  <path d="M1570 24 A18 18 0 1 0 1588 46 A14 14 0 1 1 1570 24 Z" fill="#f4f1de" opacity="0.8" />
+
+  <!-- АТМОСФЕРНІ НІЧНІ ХМАРИНКИ -->
+  <g fill="url(#cloudGrad)">
+    <g class="cloud-1">
+      <path d="M 10,48 Q 35,34 65,42 Q 95,28 130,42 Q 160,36 180,48 Z" />
+      <path d="M 320,62 Q 355,48 395,55 Q 430,44 465,62 Z" opacity="0.7" />
+    </g>
+    <g class="cloud-2">
+      <path d="M 0,36 Q 30,20 70,30 Q 110,16 150,30 Q 185,24 210,36 Z" />
+    </g>
+    <g class="cloud-3">
+      <path d="M 0,52 Q 40,36 85,46 Q 125,32 165,46 Q 195,40 220,52 Z" opacity="0.85" />
+    </g>
+  </g>
+
+  <!-- ЗАДНІЙ ПЛАН (дальній силует будинків у легкій димці) -->
+  <g fill="#12182b">
+    <rect x="0" y="95" width="95" height="89" />
+    <rect x="140" y="80" width="110" height="104" />
+    <rect x="310" y="90" width="130" height="94" />
+    <rect x="520" y="72" width="100" height="112" />
+    <rect x="700" y="88" width="140" height="96" />
+    <rect x="920" y="76" width="115" height="108" />
+    <rect x="1110" y="92" width="125" height="92" />
+    <rect x="1320" y="78" width="105" height="106" />
+    <rect x="1500" y="85" width="135" height="99" />
+    <rect x="1710" y="74" width="110" height="110" />
+    <rect x="1840" y="90" width="80" height="94" />
+  </g>
+
+  <!-- Світіння горизонту від місяця -->
+  <rect x="0" y="70" width="1920" height="114" fill="url(#horizonMist)" />
+
+  <!-- ПЕРЕДНІЙ ПЛАН (будинки в аніме-стилі: по 1-2, рідко 3 освітлені вікна на будинок) -->
+  <g>
+    <!-- Будинок 1 (1 освітлене вікно) -->
+    <rect x="35" y="105" width="90" height="79" fill="#0b0f1d" />
+    <rect x="35" y="105" width="90" height="2" fill="#2d3b66" opacity="0.6" />
+    <rect x="50" y="118" width="10" height="14" class="win-off" />
+    <rect x="75" y="118" width="10" height="14" class="win-off" />
+    <rect x="100" y="118" width="10" height="14" class="win-off" />
+    <rect x="50" y="144" width="10" height="14" class="win-off" />
+    <rect x="75" y="144" width="10" height="14" class="win-warm" />
+
+    <!-- Будинок 2 (2 освітлені вікна) -->
+    <rect x="185" y="68" width="105" height="116" fill="#090d1a" />
+    <rect x="185" y="68" width="105" height="2" fill="#344575" opacity="0.7" />
+    <line x1="215" y1="68" x2="215" y2="50" stroke="#2d3b66" stroke-width="1.5" />
+    <circle cx="215" cy="50" r="1.5" fill="#ff4d4d" opacity="0.8" />
+    <rect x="200" y="82" width="12" height="15" class="win-on sleep-2" />
+    <rect x="225" y="82" width="12" height="15" class="win-off" />
+    <rect x="255" y="82" width="12" height="15" class="win-off" />
+    <rect x="200" y="110" width="12" height="15" class="win-off" />
+    <rect x="225" y="110" width="12" height="15" class="win-off" />
+    <rect x="255" y="110" width="12" height="15" class="win-off" />
+    <rect x="200" y="138" width="12" height="15" class="win-off" />
+    <rect x="255" y="138" width="12" height="15" class="win-warm" />
+
+    <!-- Будинок 3 (1 освітлене вікно) -->
+    <polygon points="350,115 415,92 480,115" fill="#0d1324" />
+    <line x1="415" y1="92" x2="480" y2="115" stroke="#3c5087" stroke-width="1.5" />
+    <rect x="355" y="115" width="120" height="69" fill="#0b0f1d" />
+    <rect x="375" y="128" width="14" height="16" class="win-off" />
+    <rect x="408" y="128" width="14" height="16" class="win-on sleep-4" />
+    <rect x="441" y="128" width="14" height="16" class="win-off" />
+
+    <!-- Будинок 4 (2 освітлені вікна) -->
+    <rect x="540" y="84" width="115" height="100" fill="#080b17" />
+    <rect x="540" y="84" width="115" height="2" fill="#344575" opacity="0.6" />
+    <rect x="560" y="98" width="11" height="15" class="win-off" />
+    <rect x="590" y="98" width="11" height="15" class="win-on sleep-1" />
+    <rect x="620" y="98" width="11" height="15" class="win-off" />
+    <rect x="560" y="126" width="11" height="15" class="win-off" />
+    <rect x="590" y="126" width="11" height="15" class="win-off" />
+    <rect x="620" y="126" width="11" height="15" class="win-warm" />
+
+    <!-- Будинок 5 (1 освітлене вікно) -->
+    <rect x="720" y="116" width="145" height="68" fill="#0c1121" />
+    <rect x="720" y="116" width="145" height="2" fill="#3c5087" opacity="0.6" />
+    <rect x="740" y="130" width="16" height="14" class="win-off" />
+    <rect x="775" y="130" width="16" height="14" class="win-off" />
+    <rect x="810" y="130" width="16" height="14" class="win-warm" />
+    <rect x="838" y="130" width="12" height="14" class="win-off" />
+
+    <!-- Будинок 6 (хмарочос - 3 освітлені вікна) -->
+    <rect x="945" y="60" width="95" height="124" fill="#090d1a" />
+    <rect x="945" y="60" width="95" height="2" fill="#465c99" opacity="0.8" />
+    <rect x="962" y="75" width="10" height="14" class="win-off" />
+    <rect x="987" y="75" width="10" height="14" class="win-on sleep-3" />
+    <rect x="1012" y="75" width="10" height="14" class="win-off" />
+    <rect x="962" y="102" width="10" height="14" class="win-off" />
+    <rect x="987" y="102" width="10" height="14" class="win-warm" />
+    <rect x="1012" y="102" width="10" height="14" class="win-off" />
+    <rect x="962" y="130" width="10" height="14" class="win-on" />
+    <rect x="1012" y="130" width="10" height="14" class="win-off" />
+
+    <!-- Будинок 7 (1 освітлене вікно) -->
+    <rect x="1105" y="96" width="120" height="88" fill="#0b0f1d" />
+    <rect x="1105" y="96" width="120" height="2" fill="#3c5087" opacity="0.7" />
+    <rect x="1125" y="112" width="13" height="15" class="win-off" />
+    <rect x="1158" y="112" width="13" height="15" class="win-off" />
+    <rect x="1190" y="112" width="13" height="15" class="win-on sleep-1" />
+    <rect x="1125" y="140" width="13" height="15" class="win-off" />
+    <rect x="1158" y="140" width="13" height="15" class="win-off" />
+
+    <!-- Будинок 8 (2 освітлені вікна) -->
+    <rect x="1295" y="74" width="110" height="110" fill="#080c18" />
+    <rect x="1295" y="74" width="110" height="2.5" fill="#526bb0" opacity="0.85" />
+    <rect x="1315" y="90" width="12" height="15" class="win-on sleep-2" />
+    <rect x="1345" y="90" width="12" height="15" class="win-off" />
+    <rect x="1375" y="90" width="12" height="15" class="win-off" />
+    <rect x="1315" y="118" width="12" height="15" class="win-off" />
+    <rect x="1345" y="118" width="12" height="15" class="win-warm" />
+    <rect x="1375" y="118" width="12" height="15" class="win-off" />
+
+    <!-- Будинок 9 (прямо під місяцем - 1 освітлене вікно) -->
+    <polygon points="1475,112 1545,88 1615,112" fill="#0d1324" />
+    <line x1="1475" y1="112" x2="1545" y2="88" stroke="#5c77c2" stroke-width="1.5" />
+    <line x1="1545" y1="88" x2="1615" y2="112" stroke="#5c77c2" stroke-width="1.5" />
+    <rect x="1480" y="112" width="130" height="72" fill="#0a0e1c" />
+    <rect x="1500" y="126" width="14" height="16" class="win-off" />
+    <rect x="1538" y="126" width="14" height="16" class="win-warm sleep-4" />
+    <rect x="1576" y="126" width="14" height="16" class="win-off" />
+
+    <!-- Будинок 10 (2 освітлені вікна) -->
+    <rect x="1675" y="82" width="115" height="102" fill="#090d1a" />
+    <rect x="1675" y="82" width="115" height="2" fill="#465c99" opacity="0.75" />
+    <rect x="1695" y="98" width="12" height="15" class="win-off" />
+    <rect x="1725" y="98" width="12" height="15" class="win-off" />
+    <rect x="1755" y="98" width="12" height="15" class="win-warm" />
+    <rect x="1695" y="126" width="12" height="15" class="win-on sleep-3" />
+    <rect x="1725" y="126" width="12" height="15" class="win-off" />
+    <rect x="1755" y="126" width="12" height="15" class="win-off" />
+
+    <!-- Будинок 11 (крайній правий - 1 освітлене вікно) -->
+    <rect x="1820" y="102" width="100" height="82" fill="#0b0f1d" />
+    <rect x="1820" y="102" width="100" height="2" fill="#3c5087" opacity="0.65" />
+    <rect x="1840" y="118" width="11" height="14" class="win-off" />
+    <rect x="1868" y="118" width="11" height="14" class="win-off" />
+    <rect x="1892" y="118" width="11" height="14" class="win-off" />
+    <rect x="1840" y="144" width="11" height="14" class="win-off" />
+    <rect x="1868" y="144" width="11" height="14" class="win-on" />
+  </g>
+
+  <!-- КІТ НА ПРАВИХ ДАХАХ БІЛЯ МІСЯЦЯ -->
+  <g class="cat-runner">
+    <g transform="translate(-11, -15) scale(1.1)">
+      <!-- Хвіст -->
+      <path d="M 4,10 Q -2,5 0.5,1.5" fill="none" stroke="#060811" stroke-width="1.9" stroke-linecap="round" class="cat-tail" />
+      <!-- Тулуб і голова -->
+      <ellipse cx="9" cy="10.5" rx="5.5" ry="2.8" fill="#060811" stroke="#6c88d4" stroke-width="0.35" />
+      <circle cx="15" cy="7.5" r="2.8" fill="#060811" stroke="#6c88d4" stroke-width="0.35" />
+      <!-- Вушка -->
+      <polygon points="13.2,5.5 14.2,2.3 15.6,5.2" fill="#060811" />
+      <polygon points="15.2,5.2 16.6,2.3 17.4,5.6" fill="#060811" />
+      <!-- Очі -->
+      <circle cx="16.2" cy="7.2" r="0.6" fill="#ffd670" />
+      <!-- Лапки -->
+      <line x1="5.5" y1="12" x2="4.5" y2="14" stroke="#060811" stroke-width="1.6" stroke-linecap="round" />
+      <line x1="8" y1="12" x2="7.5" y2="14" stroke="#060811" stroke-width="1.6" stroke-linecap="round" />
+      <line x1="11.5" y1="12" x2="12" y2="14" stroke="#060811" stroke-width="1.6" stroke-linecap="round" />
+      <line x1="13.5" y1="11.5" x2="14.5" y2="14" stroke="#060811" stroke-width="1.6" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

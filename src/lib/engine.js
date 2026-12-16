@@ -103,6 +103,20 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
     case "night":
       return { phase: "prep_morning", day, data: null, seconds: t.warning, events: [] };
     case "prep_morning": {
+      // перший ранок: ночі не було дій, новин нема — одразу загальне обговорення
+      if (day === 1) {
+        return {
+          phase: "discussion",
+          day,
+          data: null,
+          seconds: firstDayDiscussion(t),
+          events: [
+            ev("Настав ранок.", "day"),
+            ev("Ознайомчий день: одне загальне обговорення, без промов, висування й голосування.", "day"),
+            ev("Починається загальне обговорення.", "day"),
+          ],
+        };
+      }
       const deaths = g.phaseData?.deaths || [];
       return {
         phase: "news",

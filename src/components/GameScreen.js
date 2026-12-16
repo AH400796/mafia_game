@@ -120,6 +120,7 @@ const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
 const C_GREEN = "#3fa34d";
+const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
 
 const KIND_ICON = {
   mark: "/status/aim.png",
@@ -159,6 +160,10 @@ const Circle = styled.span`
   justify-content: center;
   background: ${(p) => p.$bg};
   border: 3px solid ${(p) => p.$border};
+  font-family: var(--font-playfair), serif;
+  font-weight: 800;
+  font-size: ${(p) => (p.$compact ? 18 : 24)}px;
+  color: #231f20;
   img {
     width: 62%;
     height: 62%;
@@ -338,19 +343,17 @@ const Portrait = styled.div`
   justify-content: center;
 `;
 
-const Flag = styled.span`
+// Позначка вибулого: червоний хрест поверх голови, напівпрозорий
+const DeadMark = styled.img`
   position: absolute;
-  bottom: -6px;
-  right: -6px;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  background: #5a2a2a;
-  border: 2px solid ${theme.bg};
+  z-index: 2;
+  top: 4%;
+  left: 50%;
+  width: 82%;
+  height: auto;
+  transform: translateX(-50%);
+  opacity: 0.72;
+  pointer-events: none;
 `;
 
 const CardRow = styled.div`
@@ -448,28 +451,36 @@ function ActionCard({ name, icon, title, value, armed, disabled, onClick, compac
   );
 }
 
+// Нічне місто (SVG користувача): показуємо правий край з місяцем і котом
 const NightScene = styled.div`
+  position: relative;
   flex: 1;
   min-height: 150px;
   border-radius: 12px;
-  background: linear-gradient(180deg, #0b0f1d 0%, #151a2e 70%, #1b2036 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 12px;
-  color: ${theme.muted};
-  font-size: 15px;
-  .cat {
-    font-size: 54px;
-    line-height: 1;
+  overflow: hidden;
+  background: #090c1a;
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
   }
-  .roof {
-    width: 70%;
-    height: 10px;
-    background: #0a0c16;
-    border-radius: 6px 6px 0 0;
+  .caption {
+    position: relative;
+    z-index: 1;
+    padding: 12px 16px;
+    color: #cfd6ee;
+    font-size: 15px;
+    text-shadow: 0 1px 6px #090c1a, 0 0 14px #090c1a;
+  }
+  .caption b {
+    display: block;
+    font-family: var(--font-playfair), serif;
+    font-size: 24px;
+    font-weight: 400;
+    color: ${theme.accent};
   }
 `;
 
@@ -675,7 +686,9 @@ export default function GameScreen({ game, onChanged }) {
   const [error, setError] = useState("");
 
   const left = useCountdown(play, onChanged);
-  const info = PHASE_INFO[play.phase] || { title: "", period: "day" };
+  const info0 = PHASE_INFO[play.phase] || { title: "", period: "day" };
+  // перша ніч ознайомча: рольових дій нема, тож не згадуємо їх
+  const info = play.phase === "night" && play.day === 1 ? { ...info0, sub: "Місто спить." } : info0;
   const total = (play.phaseSeconds || 0) * 1000;
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
@@ -993,12 +1006,18 @@ export default function GameScreen({ game, onChanged }) {
                     ))}
                   </StatusRow>
                 )}
-                {out && <Badge $bg="#5a2a2a">✕</Badge>}
+                {out && <DeadMark src="/status/out.png" alt="" />}
                 {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
                 {!out && voting && voting.nominees.includes(p.seat) && (
-                  <Flag title="Голосів">
+                  <Circle
+                    $bg={C_YELLOW}
+                    $border={C_VOTES}
+                    $compact={compact}
+                    title="Голосів"
+                    style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", zIndex: 4, pointerEvents: "none" }}
+                  >
                     {voting.voters[p.seat]?.length ?? 0}
-                  </Flag>
+                  </Circle>
                 )}
                 {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
@@ -1131,12 +1150,13 @@ export default function GameScreen({ game, onChanged }) {
                   : "Оберіть дію, потім гравця. Вибір можна змінити до кінця ночі; не обрали — дію пропущено."}
               </div>
             </>
-          ) : play.phase === "night" && me?.alive && play.day >= 2 ? (
+          ) : play.phase === "night" && me?.alive ? (
             <NightScene>
-              <span style={{ fontSize: 28 }}>🌙</span>
-              <span>Місто спить…</span>
-              <span className="cat">🐈‍⬛</span>
-              <div className="roof" />
+              <img src="/scenes/night_city.svg" alt="" />
+              <div className="caption">
+                <b>Місто спить…</b>
+                {play.day === 1 ? hint(play, me) : ""}
+              </div>
             </NightScene>
           ) : (
             <>
