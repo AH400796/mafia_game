@@ -1,6 +1,17 @@
+import styled from "styled-components";
 import Header from "@/components/Header";
 import Lobby from "@/components/Lobby";
 import { getCurrentUser } from "@/lib/session";
+
+const Wrap = styled.p`
+  display: flex;
+  /* flex-direction: column; */
+  justify-content: center;
+  align-items: center;
+  align-content: center;
+  gap: 20px;
+  padding: 62px;
+`;
 
 export default async function Home() {
   const user = await getCurrentUser();
@@ -11,7 +22,7 @@ export default async function Home() {
         {user ? (
           <Lobby />
         ) : (
-          <p style={{ padding: 32 }}>Увійдіть або зареєструйтесь, щоб грати.</p>
+          <Wrap>Увійдіть або зареєструйтесь, щоб грати.</Wrap>
         )}
       </main>
     </>

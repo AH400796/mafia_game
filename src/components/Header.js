@@ -26,7 +26,7 @@ const Bar = styled.header`
 const Brand = styled.div`
   display: flex;
   align-items: flex-end;
-  gap: 24px;
+  gap: 74px;
   height: 100%;
 `;
 
@@ -39,7 +39,7 @@ const Art = styled.img`
 const Title = styled.img`
   align-self: center;
   display: block;
-  height: 90px;
+  height: 140px;
   width: auto;
 `;
 
@@ -56,7 +56,16 @@ const UserInfo = styled.div`
   flex-direction: column;
   align-items: flex-end;
   line-height: 1.35;
-  font-size: 15px;
+  font-size: 16px;
+`;
+
+const IdInfo = styled.span`
+  display: flex;
+  /* flex-direction: column; */
+  align-items: flex-end;
+  line-height: 1.35;
+  font-size: 14px;
+  gap: 8px;
 `;
 
 const BtnColumn = styled.div`
@@ -114,7 +123,7 @@ export default function Header({ user = null }) {
               <UserInfo>
                 <span>{user.name}</span>
                 <strong>{user.login}</strong>
-                <span>ID {String(user.id).padStart(6, "0")}</span>
+                <IdInfo>ID: <strong>{String(user.id).padStart(6, "0")}</strong></IdInfo>
               </UserInfo>
               <BtnColumn>
                 <Btn onClick={() => setSettingsOpen(true)}>Налаштування</Btn>
