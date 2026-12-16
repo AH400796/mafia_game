@@ -1020,6 +1020,11 @@ export default function GameScreen({ game, onChanged }) {
           <Portrait>
             {me?.role ? <RolePortrait role={me.role} /> : "портрет ролі"}
           </Portrait>
+          {me?.seat != null && (
+            <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 22, color: theme.text }}>
+              № {fmtSeat(me.seat)}
+            </div>
+          )}
         </RoleBox>
         <Actions>
           <div style={{ color: theme.muted, fontSize: 13 }}>{play.finished ? "Результат гри" : "Ваші доступні дії"}</div>

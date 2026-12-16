@@ -7,7 +7,7 @@ import { botsAct } from "./night";
 import { cleanupStale } from "./presence";
 import { botsDayAct } from "./day";
 import { botsVoteAct } from "./vote";
-import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS, OFFLINE_AFTER_MS } from "./gameConfig";
+import { DEFAULT_TIMERS, validateTimers, validateRoles, MAX_PLAYERS, OFFLINE_AFTER_MS, AUTO_LOGOUT_MS } from "./gameConfig";
 
 function isUniqueViolation(e) {
   return (e?.code || e?.cause?.code) === "23505";
@@ -65,6 +65,7 @@ async function getCandidates(db, gameId, creatorId) {
     .from(users)
     .where(and(ne(users.id, creatorId), eq(users.isBot, false)));
   const onlineSince = Date.now() - OFFLINE_AFTER_MS;
+  const goneBefore = Date.now() - AUTO_LOGOUT_MS; // хто не заходив 10+ хв — у списку не показуємо
   const mine = await db
     .select({ userId: gamePlayers.userId, status: gamePlayers.status })
     .from(gamePlayers)
@@ -76,6 +77,7 @@ async function getCandidates(db, gameId, creatorId) {
   const statusOf = new Map(mine.map((r) => [r.userId, r.status]));
   const busySet = new Set(busy.map((r) => r.userId));
   return all
+    .filter((u) => statusOf.has(u.id) || new Date(u.lastSeenAt).getTime() >= goneBefore)
     .map(({ lastSeenAt, ...u }) => ({
       ...u,
       status:
