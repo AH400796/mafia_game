@@ -6,6 +6,6 @@
 Нічні: shot, boss_check, mark, knife, heal, check, protect
 Денні: take_floor, end_speech, nominate, vote
 
-Поточні: shot (револьвер), mark (револьвер), boss_check (зірка шерифа), knife, heal (шприц), check (лупа),
+Поточні: shot (револьвер), mark (револьвер), boss_check (лупа), knife, heal (шприц), check (лупа),
 protect (терези), take_floor (мікрофон), nominate (бюлетень), vote (урна). Бракує: end_speech.
 Тимчасові статуси на іконках гравців лежать у public/status: aim (приціл), ballot, mic, noose (зашморг).

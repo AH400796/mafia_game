@@ -63,7 +63,7 @@ const Cell = styled.div`
   align-items: center;
   gap: 4px;
   position: relative;
-  padding-bottom: 16px; /* місце під статус-кружки внизу іконки */
+  padding-bottom: 24px; /* місце під статус-кружки внизу іконки */
   &:hover {
     z-index: 5;
   }
@@ -139,16 +139,19 @@ const StatusRow = styled.div`
   left: 4px;
   right: 4px;
   display: flex;
-  gap: 4px;
   z-index: 3;
   pointer-events: none;
-  ${(p) => (p.$top ? "top: 6px; left: 6px; right: 6px; justify-content: flex-start;" : "bottom: -16px; justify-content: center;")}
+  ${(p) => (p.$top ? "top: 6px; left: 6px; right: 6px; justify-content: flex-start;" : "bottom: -24px; justify-content: center;")}
 `;
 
 const Circle = styled.span`
   box-sizing: border-box;
-  width: ${(p) => (p.$compact ? 30 : 36)}px;
-  height: ${(p) => (p.$compact ? 30 : 36)}px;
+  width: ${(p) => (p.$compact ? 40 : 48)}px;
+  height: ${(p) => (p.$compact ? 40 : 48)}px;
+  flex-shrink: 0;
+  & + & {
+    margin-left: ${(p) => (p.$compact ? -12 : -15)}px; /* здвоєні статуси трохи накладаються */
+  }
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -668,8 +671,6 @@ export default function GameScreen({ game, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
-  const logRef = useRef(null);
-  const stick = useRef(true);
 
   const left = useCountdown(play, onChanged);
   const info = PHASE_INFO[play.phase] || { title: "", period: "day" };
@@ -830,11 +831,6 @@ export default function GameScreen({ game, onChanged }) {
   const iAmPaused = play.players.find((p) => p.isMe)?.paused;
   const pausedList = play.players.filter((p) => p.paused).map((p) => `№${fmtSeat(p.seat)}`);
 
-  useEffect(() => {
-    const el = logRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [play.events.length]);
-
   async function act(fn) {
     setBusy(true);
     setError("");
@@ -847,19 +843,18 @@ export default function GameScreen({ game, onChanged }) {
     onChanged();
   }
 
-  // журнал із заголовками "— НІЧ 1 —"
+  // журнал: нові події зверху, старіші нижче; заголовок "— НІЧ 1 —" стоїть під подіями своєї доби
   const logItems = [];
-  let last = "";
-  for (const e of play.events) {
-    const key = `${e.period}-${e.day}`;
-    if (key !== last) {
-      logItems.push(
-        <LogHead key={`h${key}`}>
-          — {e.period === "night" ? "НІЧ" : "ДЕНЬ"} {e.day} —
-        </LogHead>
-      );
-      last = key;
-    }
+  let cur = null;
+  const pushHead = (c) =>
+    logItems.push(
+      <LogHead key={`h${c.period}-${c.day}`}>
+        — {c.period === "night" ? "НІЧ" : "ДЕНЬ"} {c.day} —
+      </LogHead>
+    );
+  for (const e of [...play.events].reverse()) {
+    if (cur && (cur.period !== e.period || cur.day !== e.day)) pushHead(cur);
+    cur = { period: e.period, day: e.day };
     logItems.push(
       <div key={e.id}>
         {e.private && <Private>лише для вас</Private>}
@@ -867,6 +862,7 @@ export default function GameScreen({ game, onChanged }) {
       </div>
     );
   }
+  if (cur) pushHead(cur);
 
   // «Що відбувається»: заголовок фази + останні події (дублюємо лог великим шрифтом)
   const newsEvents = play.events
@@ -1206,14 +1202,8 @@ export default function GameScreen({ game, onChanged }) {
 
       <Bottom>
         <LogBox>
-          <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 17 }}>Лог гри</div>
-          <LogScroll
-            ref={logRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-            }}
-          >
+          <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 17, textAlign: "center" }}>Лог гри</div>
+          <LogScroll>
             {logItems}
           </LogScroll>
         </LogBox>
