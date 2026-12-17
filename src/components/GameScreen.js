@@ -105,6 +105,11 @@ const Badge = styled.span`
   font-size: 18px;
   background: ${(p) => p.$bg};
   border: 2px solid ${theme.bg};
+  img {
+    width: 60%;
+    height: 60%;
+    object-fit: contain;
+  }
 `;
 
 const Num = styled.div`
@@ -347,9 +352,9 @@ const Portrait = styled.div`
 const DeadMark = styled.img`
   position: absolute;
   z-index: 2;
-  top: 4%;
+  top: 6%;
   left: 50%;
-  width: 82%;
+  width: 44%;
   height: auto;
   transform: translateX(-50%);
   opacity: 0.72;
@@ -601,14 +606,9 @@ const Bar = styled.div`
 
 function MoonSun({ period }) {
   return period === "night" ? (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill={theme.accent} aria-label="Ніч">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-    </svg>
+    <img src="/phase/moon.png" width="44" height="44" alt="Ніч" style={{ objectFit: "contain" }} />
   ) : (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke={theme.accent} strokeWidth="2" strokeLinecap="round" aria-label="День">
-      <circle cx="12" cy="12" r="4.5" fill={theme.accent} />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
-    </svg>
+    <img src="/phase/sun.png" width="44" height="44" alt="День" style={{ objectFit: "contain" }} />
   );
 }
 
@@ -684,6 +684,15 @@ export default function GameScreen({ game, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
+  // «Час вийшов» — гонка з таймером: фаза вже змінилась, тож помилку не показуємо (лише оновлюємо стан).
+  // Решту помилок прибираємо при зміні фази.
+  function reportError(e) {
+    if (e?.message === "Час вийшов") return;
+    setError(e?.message || "Помилка");
+  }
+  useEffect(() => {
+    setError("");
+  }, [play.phase, play.day, play.phaseEndsAt]);
 
   const left = useCountdown(play, onChanged);
   const info0 = PHASE_INFO[play.phase] || { title: "", period: "day" };
@@ -748,7 +757,7 @@ export default function GameScreen({ game, onChanged }) {
       playSound("select");
       setArmed(null);
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -772,7 +781,7 @@ export default function GameScreen({ game, onChanged }) {
       if (kind === "take_floor") playSound("floor");
       if (kind === "nominate") playSound(targetSeat == null ? "select" : "select");
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -795,7 +804,7 @@ export default function GameScreen({ game, onChanged }) {
       playSound(same ? "select" : SOUND_FOR_KIND[kind] || "select");
       setArmed(null);
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -852,7 +861,7 @@ export default function GameScreen({ game, onChanged }) {
     try {
       await fn();
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -1007,7 +1016,6 @@ export default function GameScreen({ game, onChanged }) {
                   </StatusRow>
                 )}
                 {out && <DeadMark src="/status/out.png" alt="" />}
-                {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
                 {!out && voting && voting.nominees.includes(p.seat) && (
                   <Circle
                     $bg={C_YELLOW}
@@ -1019,9 +1027,9 @@ export default function GameScreen({ game, onChanged }) {
                     {voting.voters[p.seat]?.length ?? 0}
                   </Circle>
                 )}
-                {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
+                {!out && p.paused && <Badge $bg={C_YELLOW} title="Пауза"><img src="/status/pause.png" alt="" /></Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
-                  <Badge $bg="#4a4a4a" title="Не в мережі">💤</Badge>
+                  <Badge $bg="#9a9a9a" title="Не в мережі"><img src="/status/offline.png" alt="" /></Badge>
                 )}
               </Icon>
             </Cell>
