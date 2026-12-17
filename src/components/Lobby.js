@@ -26,13 +26,17 @@ const BigButton = styled.button`
   height: 88px;
   font-size: 22px;
   font-family: var(--font-playfair), serif;
-  color: ${(p) => (p.$primary ? "#12141c" : theme.accent)};
-  background: ${(p) => (p.$primary ? theme.accent : theme.panel)};
+  color: ${(p) => (p.$primary ? theme.accent : theme.accent)};
+  background: ${(p) => (p.$primary ? theme.panel : theme.panel)};
   border: 1px solid ${theme.accent};
   border-radius: 12px;
   &:disabled {
     opacity: 0.6;
     cursor: default;
+  }
+  &:hover {
+    color: ${(p) => (p.$primary ? theme.panel : theme.panel)};
+    background-color: ${(p) => (p.$primary ? theme.accent : theme.accent)};    
   }
 `;
 
