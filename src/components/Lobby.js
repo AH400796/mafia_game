@@ -6,7 +6,7 @@ import styled from "styled-components";
 import { fetcher, post } from "@/lib/api";
 import { theme } from "@/lib/theme";
 import { ErrorText } from "./ui";
-import { play as playSound } from "@/lib/sound";
+import { play as playSound, primeMusic } from "@/lib/sound";
 import InvitePopup from "./InvitePopup";
 import WaitingRoom from "./WaitingRoom";
 import CreateGame from "./CreateGame";
@@ -99,7 +99,10 @@ export default function Lobby() {
 
   return (
     <Wrap>
-      <BigButton $primary disabled={busy} onClick={() => act(() => post("/api/games"))}>
+      <BigButton $primary disabled={busy} onClick={() => {
+          primeMusic();
+          act(() => post("/api/games"));
+        }}>
         Створити нову гру
       </BigButton>
 

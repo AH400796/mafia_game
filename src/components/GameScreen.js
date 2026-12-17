@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
-import { play as playSound, stop as stopSound } from "@/lib/sound";
+import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
@@ -105,6 +105,11 @@ const Badge = styled.span`
   font-size: 18px;
   background: ${(p) => p.$bg};
   border: 2px solid ${theme.bg};
+  img {
+    width: 60%;
+    height: 60%;
+    object-fit: contain;
+  }
 `;
 
 const Num = styled.div`
@@ -120,6 +125,7 @@ const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
 const C_GREEN = "#3fa34d";
+const C_PINK = "#f1a2a2"; // світло-червоний: не взяв слово
 const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
 
 const KIND_ICON = {
@@ -347,9 +353,9 @@ const Portrait = styled.div`
 const DeadMark = styled.img`
   position: absolute;
   z-index: 2;
-  top: 4%;
+  top: 6%;
   left: 50%;
-  width: 82%;
+  width: 44%;
   height: auto;
   transform: translateX(-50%);
   opacity: 0.72;
@@ -601,14 +607,9 @@ const Bar = styled.div`
 
 function MoonSun({ period }) {
   return period === "night" ? (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill={theme.accent} aria-label="Ніч">
-      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-    </svg>
+    <img src="/phase/moon.png" width="44" height="44" alt="Ніч" style={{ objectFit: "contain" }} />
   ) : (
-    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke={theme.accent} strokeWidth="2" strokeLinecap="round" aria-label="День">
-      <circle cx="12" cy="12" r="4.5" fill={theme.accent} />
-      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
-    </svg>
+    <img src="/phase/sun.png" width="44" height="44" alt="День" style={{ objectFit: "contain" }} />
   );
 }
 
@@ -684,6 +685,15 @@ export default function GameScreen({ game, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
+  // «Час вийшов» — гонка з таймером: фаза вже змінилась, тож помилку не показуємо (лише оновлюємо стан).
+  // Решту помилок прибираємо при зміні фази.
+  function reportError(e) {
+    if (e?.message === "Час вийшов") return;
+    setError(e?.message || "Помилка");
+  }
+  useEffect(() => {
+    setError("");
+  }, [play.phase, play.day, play.phaseEndsAt]);
 
   const left = useCountdown(play, onChanged);
   const info0 = PHASE_INFO[play.phase] || { title: "", period: "day" };
@@ -700,6 +710,7 @@ export default function GameScreen({ game, onChanged }) {
   const dayInfo = play.dayInfo;
   const nominees = dayInfo?.nominees || [];
   const spokeSet = new Set(dayInfo?.spoke || []);
+  const skippedSet = new Set(dayInfo?.skipped || []);
   // бюлетень на висунутих: від висування до кінця голосування
   const ballotSet = new Set(
     ["takefloor", "speech", "discussion", "prep_vote", "voting"].includes(play.phase)
@@ -748,7 +759,7 @@ export default function GameScreen({ game, onChanged }) {
       playSound("select");
       setArmed(null);
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -772,7 +783,7 @@ export default function GameScreen({ game, onChanged }) {
       if (kind === "take_floor") playSound("floor");
       if (kind === "nominate") playSound(targetSeat == null ? "select" : "select");
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -795,7 +806,7 @@ export default function GameScreen({ game, onChanged }) {
       playSound(same ? "select" : SOUND_FOR_KIND[kind] || "select");
       setArmed(null);
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -843,7 +854,21 @@ export default function GameScreen({ game, onChanged }) {
   }, [secLeft, play.paused, play.phaseSeconds]);
   useEffect(() => () => stopSound("tick"), []);
 
-  const iAmPaused = play.players.find((p) => p.isMe)?.paused;
+  // Фонова музика: грає у ніч, новини, приготування й голосування; мовчить на промовах і обговореннях
+  const musicOn = !play.finished && !["takefloor", "speech", "lastword", "discussion"].includes(play.phase);
+  useEffect(() => {
+    setMusicOn(musicOn);
+  }, [musicOn]);
+  useEffect(() => () => setMusicOn(false), []);
+
+  // Автовихід у лобі після кінця гри (особиста пауза зупиняє відлік)
+  const exitOffset = Date.parse(play.serverNow) - Date.now();
+  const exitLeft = play.exit
+    ? play.exit.paused
+      ? play.exit.remainingMs ?? 0
+      : Math.max(0, Date.parse(play.exit.endsAt) - (Date.now() + exitOffset))
+    : 0;
+  const iAmPaused = play.finished ? !!play.exit?.paused : play.players.find((p) => p.isMe)?.paused;
   const pausedList = play.players.filter((p) => p.paused).map((p) => `№${fmtSeat(p.seat)}`);
 
   async function act(fn) {
@@ -852,7 +877,7 @@ export default function GameScreen({ game, onChanged }) {
     try {
       await fn();
     } catch (e) {
-      setError(e.message);
+      reportError(e);
     }
     setBusy(false);
     onChanged();
@@ -956,6 +981,8 @@ export default function GameScreen({ game, onChanged }) {
             top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
           } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
             top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
+          } else if (!out && skippedSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
+            top.push({ src: "/status/mic.png", bg: C_PINK, border: C_DARK, title: "Не взяв(ла) слово" });
           }
           // постійні статуси (унизу): як загинув (бачать усі) + мої дії над цим гравцем
           const bottom = (p.deathCause || []).map((c) => ({
@@ -1007,7 +1034,6 @@ export default function GameScreen({ game, onChanged }) {
                   </StatusRow>
                 )}
                 {out && <DeadMark src="/status/out.png" alt="" />}
-                {!out && speaker === p.seat && play.phase === "takefloor" && <Badge $bg="#4a4a2a" title="Може взяти слово">🙋</Badge>}
                 {!out && voting && voting.nominees.includes(p.seat) && (
                   <Circle
                     $bg={C_YELLOW}
@@ -1019,9 +1045,9 @@ export default function GameScreen({ game, onChanged }) {
                     {voting.voters[p.seat]?.length ?? 0}
                   </Circle>
                 )}
-                {!out && p.paused && <Badge $bg="#3a3a5a">⏸</Badge>}
+                {!out && p.paused && <Badge $bg={C_YELLOW} title="Пауза"><img src="/status/pause.png" alt="" /></Badge>}
                 {!out && p.offline && !p.paused && speaker !== p.seat && (
-                  <Badge $bg="#4a4a4a" title="Не в мережі">💤</Badge>
+                  <Badge $bg="#9a9a9a" title="Не в мережі"><img src="/status/offline.png" alt="" /></Badge>
                 )}
               </Icon>
             </Cell>
@@ -1195,9 +1221,23 @@ export default function GameScreen({ game, onChanged }) {
             {speaker ? `${info.sub} №${fmtSeat(speaker)}` : info.sub}
           </div>
           {play.finished ? (
-            <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
-              До лобі
-            </Button>
+            <>
+              {play.exit && (
+                <div style={{ color: theme.muted, fontSize: 13 }}>
+                  {play.exit.paused ? "Автовихід на паузі" : `Автовихід у лобі через ${fmtTime(exitLeft)}`}
+                </div>
+              )}
+              <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
+                До лобі
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => act(() => post("/api/game/pause", { on: !iAmPaused }))}
+                style={{ width: "100%" }}
+              >
+                {iAmPaused ? "Зняти паузу" : "Пауза"}
+              </Button>
+            </>
           ) : (
             <>
               <Timer $low={!play.paused && left <= 5000}>{fmtTime(left)}</Timer>

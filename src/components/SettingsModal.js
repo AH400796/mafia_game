@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import styled from "styled-components";
 import { post } from "@/lib/api";
 import { theme } from "@/lib/theme";
-import { getVolume, setVolume, isMuted, setMuted, play } from "@/lib/sound";
+import { getVolume, setVolume, getMusicVolume, setMusicVolume, isMuted, setMuted, play } from "@/lib/sound";
 import { validateName, validatePassword } from "@/lib/validation";
 import { Overlay, Dialog, DialogTitle, Row, Button, ErrorText } from "./ui";
 
@@ -50,11 +50,13 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
   const [next2, setNext2] = useState("");
   const [passMsg, setPassMsg] = useState(null);
   const [vol, setVol] = useState(60);
+  const [mvol, setMvol] = useState(35);
   const [muted, setMutedState] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setVol(Math.round(getVolume() * 100));
+    setMvol(Math.round(getMusicVolume() * 100));
     setMutedState(isMuted());
   }, []);
 
@@ -122,6 +124,23 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
 
         <Section>
           <h3>Звук (лише на цьому пристрої)</h3>
+          <div style={{ fontSize: 14, color: theme.muted }}>Гучність фонової музики</div>
+          <label style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={mvol}
+              style={{ flex: 1 }}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setMvol(v);
+                setMusicVolume(v / 100);
+              }}
+            />
+            <span style={{ width: 44, textAlign: "right" }}>{mvol}%</span>
+          </label>
+          <div style={{ fontSize: 14, color: theme.muted }}>Гучність ефектів</div>
           <label style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <input
               type="range"

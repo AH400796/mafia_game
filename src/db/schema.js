@@ -68,6 +68,8 @@ export const gamePlayers = pgTable(
     paused: boolean("paused").notNull().default(false), // гравець натиснув "Пауза"
     isMayor: boolean("is_mayor").notNull().default(false), // таємний титул мера (може лежати поверх будь-якої мирної ролі)
     canCheck: boolean("can_check").notNull().default(true), // Бос: чи може перевіряти шерифа (новобраний Бос — ні)
+    exitAt: timestamp("exit_at"), // після кінця гри: коли автоматично повернути гравця в лобі
+    exitRemainingMs: integer("exit_remaining_ms"), // пауза на екрані результатів: скільки лишалось до автовиходу
     deathCause: varchar("death_cause", { length: 32 }), // як загинув: mafia | maniac | mafia,maniac | vote (бачать усі)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

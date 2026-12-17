@@ -416,11 +416,25 @@ export async function resyncPause(db, gameId) {
 
 export async function setPause(db, userId, on) {
   const [row] = await db
-    .select({ gameId: games.id })
+    .select({ gameId: games.id, status: games.status, exitAt: gamePlayers.exitAt, exitRemainingMs: gamePlayers.exitRemainingMs })
     .from(gamePlayers)
     .innerJoin(games, eq(games.id, gamePlayers.gameId))
-    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true), eq(games.status, "active")));
+    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true), inArray(games.status, ["active", "finished"])));
   if (!row) return { error: "Гра не йде", status: 404 };
+  if (row.status === "finished") {
+    // після гри пауза особиста: лише зупиняє твій відлік до автовиходу
+    const mine = and(eq(gamePlayers.gameId, row.gameId), eq(gamePlayers.userId, userId));
+    if (on && row.exitAt) {
+      const left = Math.max(0, row.exitAt.getTime() - Date.now());
+      await db.update(gamePlayers).set({ paused: true, exitRemainingMs: left }).where(mine);
+    } else if (!on && row.exitRemainingMs != null) {
+      await db
+        .update(gamePlayers)
+        .set({ paused: false, exitAt: new Date(Date.now() + row.exitRemainingMs), exitRemainingMs: null })
+        .where(mine);
+    }
+    return { ok: true };
+  }
   await db
     .update(gamePlayers)
     .set({ paused: !!on })
@@ -474,6 +488,8 @@ export async function getGameView(db, gameId, userId) {
       canCheck: gamePlayers.canCheck,
       isMayor: gamePlayers.isMayor,
       deathCause: gamePlayers.deathCause,
+      exitAt: gamePlayers.exitAt,
+      exitRemainingMs: gamePlayers.exitRemainingMs,
       login: users.login,
       name: users.name,
       isBot: users.isBot,
@@ -496,7 +512,7 @@ export async function getGameView(db, gameId, userId) {
     isMe: r.userId === userId,
     alive: r.alive && r.status === "accepted",
     left: r.status === "left",
-    paused: r.paused,
+    paused: r.paused && g.status !== "finished",
     deathCause: r.deathCause ? r.deathCause.split(",") : [],
     offline: !r.isBot && r.status === "accepted" && Date.now() - new Date(r.lastSeenAt).getTime() > OFFLINE_AFTER_MS,
     role:
@@ -578,6 +594,14 @@ export async function getGameView(db, gameId, userId) {
     paused: g.pausedRemainingMs != null,
     remainingMs: g.pausedRemainingMs,
     night,
+    exit:
+      g.status === "finished" && me
+        ? {
+            paused: me.paused,
+            remainingMs: me.paused ? me.exitRemainingMs : null,
+            endsAt: me.exitAt ? me.exitAt.toISOString() : null,
+          }
+        : null,
     marks: await getMarks(db, g, rows, userId),
     dayInfo,
     voting,
