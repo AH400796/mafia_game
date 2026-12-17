@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { post } from "@/lib/api";
+import { primeMusic } from "@/lib/sound";
 import { Overlay, Dialog, DialogTitle, Row, Button, ErrorText } from "./ui";
 
 export default function InvitePopup({ invitation, onDone }) {
@@ -12,6 +13,7 @@ export default function InvitePopup({ invitation, onDone }) {
     setBusy(true);
     setError("");
     try {
+      if (accept) primeMusic();
       await post("/api/invitations/respond", { gameId: invitation.gameId, accept });
     } catch (e) {
       setError(e.message);

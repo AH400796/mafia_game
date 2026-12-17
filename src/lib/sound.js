@@ -3,6 +3,7 @@
 
 const KEY_VOL = "mafia.volume";
 const KEY_MUTE = "mafia.muted";
+const KEY_MUSIC = "mafia.musicVolume";
 
 function read(key, fallback) {
   try {
@@ -26,12 +27,22 @@ export function getVolume() {
 export function setVolume(v) {
   write(KEY_VOL, Math.min(1, Math.max(0, v)));
 }
+export function getMusicVolume() {
+  if (typeof window === "undefined") return 0.35;
+  const v = parseFloat(read(KEY_MUSIC, "0.35"));
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.35;
+}
+export function setMusicVolume(v) {
+  write(KEY_MUSIC, Math.min(1, Math.max(0, v)));
+  musicApply();
+}
 export function isMuted() {
   if (typeof window === "undefined") return false;
   return read(KEY_MUTE, "0") === "1";
 }
 export function setMuted(m) {
   write(KEY_MUTE, m ? "1" : "0");
+  musicApply();
 }
 
 let ctx = null;
@@ -154,4 +165,77 @@ export function stop(name) {
     } catch {}
   }
   activeSynth.delete(name);
+}
+
+// ---------- Фонова музика ----------
+// Файл /sounds/music.mp3 (якщо його немає — просто тиша). Грає по колу, плавно з'являється й зникає.
+// Браузер дозволяє автозапуск лише після кліку — тому primeMusic() викликається по кліку
+// "Прийняти запрошення", а сама музика стартує пізніше, коли починається гра.
+const FADE_MS = 800;
+let music = null;
+let musicWanted = false;
+let musicLevel = 0; // поточний множник 0..1 (для плавності)
+let fadeTimer = null;
+
+function musicEl() {
+  if (typeof window === "undefined") return null;
+  if (!music) {
+    music = new Audio("/sounds/music.mp3");
+    music.loop = true;
+    music.preload = "auto";
+    music.volume = 0;
+  }
+  return music;
+}
+
+function targetVolume() {
+  return isMuted() ? 0 : getMusicVolume();
+}
+
+function musicApply() {
+  if (!music) return;
+  music.volume = Math.min(1, Math.max(0, targetVolume() * musicLevel));
+}
+
+function fadeTo(level) {
+  clearInterval(fadeTimer);
+  const step = 50 / FADE_MS;
+  fadeTimer = setInterval(() => {
+    const dir = Math.sign(level - musicLevel);
+    musicLevel = Math.min(1, Math.max(0, musicLevel + dir * step));
+    musicApply();
+    if (musicLevel === level) {
+      clearInterval(fadeTimer);
+      if (level === 0 && music) music.pause();
+    }
+  }, 50);
+}
+
+// Викликати зі справжнього кліку користувача: "розблоковує" музику на майбутнє.
+export async function primeMusic() {
+  const a = musicEl();
+  if (!a || !(await hasFile("music"))) return;
+  try {
+    a.volume = 0;
+    await a.play();
+    a.pause();
+  } catch {}
+}
+
+// Увімкнути/вимкнути музику (з плавним фейдом).
+export async function setMusicOn(on) {
+  if (typeof window === "undefined" || on === musicWanted) return;
+  musicWanted = on;
+  if (!(await hasFile("music"))) return;
+  const a = musicEl();
+  if (on) {
+    try {
+      await a.play();
+    } catch {
+      return; // автозапуск заблоковано
+    }
+    fadeTo(1);
+  } else {
+    fadeTo(0);
+  }
 }

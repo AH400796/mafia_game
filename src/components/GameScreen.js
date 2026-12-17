@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { post } from "@/lib/api";
-import { play as playSound, stop as stopSound } from "@/lib/sound";
+import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
@@ -125,6 +125,7 @@ const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
 const C_GREEN = "#3fa34d";
+const C_PINK = "#f1a2a2"; // світло-червоний: не взяв слово
 const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
 
 const KIND_ICON = {
@@ -709,6 +710,7 @@ export default function GameScreen({ game, onChanged }) {
   const dayInfo = play.dayInfo;
   const nominees = dayInfo?.nominees || [];
   const spokeSet = new Set(dayInfo?.spoke || []);
+  const skippedSet = new Set(dayInfo?.skipped || []);
   // бюлетень на висунутих: від висування до кінця голосування
   const ballotSet = new Set(
     ["takefloor", "speech", "discussion", "prep_vote", "voting"].includes(play.phase)
@@ -852,7 +854,21 @@ export default function GameScreen({ game, onChanged }) {
   }, [secLeft, play.paused, play.phaseSeconds]);
   useEffect(() => () => stopSound("tick"), []);
 
-  const iAmPaused = play.players.find((p) => p.isMe)?.paused;
+  // Фонова музика: грає у ніч, новини, приготування й голосування; мовчить на промовах і обговореннях
+  const musicOn = !play.finished && !["takefloor", "speech", "lastword", "discussion"].includes(play.phase);
+  useEffect(() => {
+    setMusicOn(musicOn);
+  }, [musicOn]);
+  useEffect(() => () => setMusicOn(false), []);
+
+  // Автовихід у лобі після кінця гри (особиста пауза зупиняє відлік)
+  const exitOffset = Date.parse(play.serverNow) - Date.now();
+  const exitLeft = play.exit
+    ? play.exit.paused
+      ? play.exit.remainingMs ?? 0
+      : Math.max(0, Date.parse(play.exit.endsAt) - (Date.now() + exitOffset))
+    : 0;
+  const iAmPaused = play.finished ? !!play.exit?.paused : play.players.find((p) => p.isMe)?.paused;
   const pausedList = play.players.filter((p) => p.paused).map((p) => `№${fmtSeat(p.seat)}`);
 
   async function act(fn) {
@@ -965,6 +981,8 @@ export default function GameScreen({ game, onChanged }) {
             top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
           } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
             top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
+          } else if (!out && skippedSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
+            top.push({ src: "/status/mic.png", bg: C_PINK, border: C_DARK, title: "Не взяв(ла) слово" });
           }
           // постійні статуси (унизу): як загинув (бачать усі) + мої дії над цим гравцем
           const bottom = (p.deathCause || []).map((c) => ({
@@ -1203,9 +1221,23 @@ export default function GameScreen({ game, onChanged }) {
             {speaker ? `${info.sub} №${fmtSeat(speaker)}` : info.sub}
           </div>
           {play.finished ? (
-            <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
-              До лобі
-            </Button>
+            <>
+              {play.exit && (
+                <div style={{ color: theme.muted, fontSize: 13 }}>
+                  {play.exit.paused ? "Автовихід на паузі" : `Автовихід у лобі через ${fmtTime(exitLeft)}`}
+                </div>
+              )}
+              <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
+                До лобі
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => act(() => post("/api/game/pause", { on: !iAmPaused }))}
+                style={{ width: "100%" }}
+              >
+                {iAmPaused ? "Зняти паузу" : "Пауза"}
+              </Button>
+            </>
           ) : (
             <>
               <Timer $low={!play.paused && left <= 5000}>{fmtTime(left)}</Timer>

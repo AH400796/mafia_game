@@ -22,6 +22,19 @@ function shuffle(arr) {
   return a;
 }
 
+// Після кінця гри гравець сам повертається в лобі, коли мине відлік (якщо не на особистій паузі).
+export async function autoExitFinished(db, userId) {
+  const [row] = await db
+    .select({ exitAt: gamePlayers.exitAt, paused: gamePlayers.paused, status: games.status })
+    .from(gamePlayers)
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true)))
+    .limit(1);
+  if (row && row.status === "finished" && !row.paused && row.exitAt && row.exitAt.getTime() <= Date.now()) {
+    await leaveGame(db, userId);
+  }
+}
+
 async function getActiveGame(db, userId) {
   const [row] = await db
     .select({ gameId: games.id, status: games.status, creatorId: games.creatorId })
@@ -93,6 +106,7 @@ async function getCandidates(db, gameId, creatorId) {
 
 // Стан лобі для одного гравця (його опитує клієнт кожні 2–3 с).
 export async function getLobbyState(db, userId) {
+  await autoExitFinished(db, userId);
   // автовихід тих, хто зник більш ніж на 10 хв (ліниво, при чужих опитуваннях)
   await cleanupStale(db, leaveGame, setWaiting);
   const [me] = await db

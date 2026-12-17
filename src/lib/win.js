@@ -1,7 +1,7 @@
 // Умови перемоги, завершення гри, підсумок ночей. Без імпорту з engine.js (щоб не було циклу).
 import { and, asc, eq } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, nightActions } from "../db/schema";
-import { ACTION_KINDS, ROLE_NAMES, WINNER_TEXT, fmtSeat } from "./gameConfig";
+import { ACTION_KINDS, ROLE_NAMES, WINNER_TEXT, FINISH_EXIT_MS, fmtSeat } from "./gameConfig";
 
 const tag = (n) => `№${fmtSeat(n)}`;
 const isMafia = (r) => r === "boss" || r === "mafia";
@@ -37,7 +37,10 @@ export async function finishGame(db, gameId, winner) {
     .returning({ day: games.day });
   if (!done.length) return false;
   const day = done[0].day;
-  await db.update(gamePlayers).set({ paused: false }).where(eq(gamePlayers.gameId, gameId));
+  await db
+    .update(gamePlayers)
+    .set({ paused: false, exitRemainingMs: null, exitAt: new Date(Date.now() + FINISH_EXIT_MS) })
+    .where(eq(gamePlayers.gameId, gameId));
 
   const players = await db
     .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, role: gamePlayers.role, initialRole: gamePlayers.initialRole })
