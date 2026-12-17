@@ -3,6 +3,7 @@
 import { useState } from "react";
 import styled from "styled-components";
 import { post } from "@/lib/api";
+import { primeMusic } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import {
   OPTIONAL_ROLES,
@@ -399,7 +400,10 @@ export default function CreateGame({ game, onChanged }) {
         <Button
           $primary
           disabled={busy || !canStart}
-          onClick={() => act(() => post("/api/games/start", { roles }))}
+          onClick={() => {
+            primeMusic();
+            act(() => post("/api/games/start", { roles }));
+          }}
         >
           Створити гру
         </Button>
