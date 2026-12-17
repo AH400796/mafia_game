@@ -125,7 +125,7 @@ const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
 const C_GREEN = "#3fa34d";
-const C_PINK = "#f1a2a2"; // світло-червоний: не взяв слово
+const C_PINK = "#ff4545"; // світло-червоний: не взяв слово
 const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
 
 const KIND_ICON = {

@@ -90,7 +90,7 @@ const colors = {
   accepted: theme.green,
   invited: YELLOW,
   declined: theme.red,
-  busy: theme.muted,
+  busy: "#2b96c0",
   offline: theme.muted,
 };
 
@@ -180,6 +180,7 @@ const RoleLine = styled.label`
 const FixedValue = styled.span`
   width: 70px;
   text-align: center;
+  padding-right: 15px;
   color: ${theme.muted};
 `;
 
@@ -299,9 +300,8 @@ export default function CreateGame({ game, onChanged }) {
           <Legend>
             <span style={{ color: theme.green }}>✓ погодився</span>
             <span style={{ color: YELLOW }}>? чекаємо відповіді</span>
-            <span style={{ color: theme.red }}>✕ відмовився (можна запросити ще раз)</span>
-            <span>⌖ у грі</span>
-            <span>○ не в мережі</span>
+            <span style={{ color:"#2b96c0" }}>+ у грі</span>     
+            <span style={{ color: theme.red }}>✕ відмовився (можливе повторне запрошення)</span>                       
           </Legend>
           <Button $primary disabled={busy || pickedIds.length === 0} onClick={invite}>
             Запросити гравців ({pickedIds.length})
@@ -344,7 +344,7 @@ export default function CreateGame({ game, onChanged }) {
         </Col>
 
         <Col>
-          <ColTitle>Обрати персонажів</ColTitle>
+          <ColTitle>Затвердити ролі</ColTitle>
           <RoleLine as="div">
             <span>Бос мафії</span>
             <FixedValue>1</FixedValue>
@@ -367,7 +367,7 @@ export default function CreateGame({ game, onChanged }) {
           ))}
           <RoleLine as="div">
             <span>
-              Мирні <small style={{ color: theme.muted }}>· рахуються автоматично</small>
+              Мирні <small style={{ color: theme.muted }}></small>
             </span>
             <FixedValue style={{ color: rolesOk ? theme.text : theme.red }}>
               {Math.max(0, civilians)}
@@ -383,7 +383,7 @@ export default function CreateGame({ game, onChanged }) {
             Збалансований розподіл
           </Button>
           <div style={{ color: theme.muted, fontSize: 12 }}>
-            Підбирає ролі за кількістю учасників. Після цього їх можна змінити вручну.
+            Автоматичний підбір ролей за кількістю учасників
           </div>
         </Col>
       </Columns>
@@ -395,7 +395,7 @@ export default function CreateGame({ game, onChanged }) {
           Скасувати гру
         </Button>
         <span style={{ color: theme.muted, fontSize: 14 }}>
-          Підтверджених учасників: {n} (мінімум {MIN_PLAYERS}). Старт, коли ви вирішите.
+          Підтверджених учасників: {n} (мінімум {MIN_PLAYERS})
         </span>
         <Button
           $primary

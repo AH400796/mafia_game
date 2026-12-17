@@ -115,7 +115,7 @@ export default function Lobby() {
         </Waiting>
       ) : (
         <BigButton disabled={busy} onClick={() => act(() => post("/api/lobby/wait", { on: true }))}>
-          Прийняти наступне запрошення
+          Прийняти запрошення
         </BigButton>
       )}
 

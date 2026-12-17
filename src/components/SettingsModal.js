@@ -123,7 +123,7 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
         </Section>
 
         <Section>
-          <h3>Звук (лише на цьому пристрої)</h3>
+          <h3>Звук</h3>
           <div style={{ fontSize: 14, color: theme.muted }}>Гучність фонової музики</div>
           <label style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <input
