@@ -1033,8 +1033,8 @@ export default function GameScreen({ game, onChanged }) {
   useEffect(() => {
     if (play.finished && !wasFinished.current) {
       playSound("victory");
-      // тримаємо вікно, поки не перевернуться всі картки з ролями (старт 1,5 с + 0,8 с на картку + 0,7 с оберт) + 1,5 с
-      const ms = Math.max(FINALE_MIN_MS, 1500 + Math.max(0, flipOrder.size - 1) * 800 + 700 + 1500);
+      // тримаємо вікно, поки не перевернуться всі картки з ролями (старт 1,5 с + 0,8 с на картку + 0,7 с оберт) + 5 с після відкриття всіх ролей
+      const ms = Math.max(FINALE_MIN_MS, 1500 + Math.max(0, flipOrder.size - 1) * 800 + 700 + 5000);
       setShowFinale(ms);
       setTimeout(() => setShowFinale(0), ms + 100);
     }
