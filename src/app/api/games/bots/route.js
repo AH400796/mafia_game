@@ -2,7 +2,7 @@ import { authed } from "@/lib/route";
 import { getDb } from "@/db";
 import { addBots, removeBots } from "@/lib/lobby";
 
-// Лише для розробки: ENABLE_BOTS=true у .env.local
+// Тестові боти: вмикаються змінною ENABLE_BOTS=true (.env.local або Vercel → Environment Variables)
 export const POST = authed(async (user, request) => {
   if (process.env.ENABLE_BOTS !== "true") return { error: "Боти вимкнені", status: 403 };
   const body = await request.json().catch(() => ({}));
