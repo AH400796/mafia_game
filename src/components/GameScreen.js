@@ -353,9 +353,9 @@ const Portrait = styled.div`
 const DeadMark = styled.img`
   position: absolute;
   z-index: 2;
-  top: 6%;
+  top: 26%;
   left: 50%;
-  width: 44%;
+  width: 80%;
   height: auto;
   transform: translateX(-50%);
   opacity: 0.72;
