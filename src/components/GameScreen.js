@@ -833,7 +833,7 @@ export default function GameScreen({ game, onChanged }) {
     setError("");
     try {
       await post("/api/game/vote", { targetSeat: p.seat });
-      playSound("select");
+      playSound("voting");
       setArmed(null);
     } catch (e) {
       reportError(e);
