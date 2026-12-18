@@ -931,8 +931,8 @@ export default function GameScreen({ game, onChanged }) {
   }, [secLeft, play.paused, play.phaseSeconds]);
   useEffect(() => () => stopSound("tick"), []);
 
-  // Фонова музика: грає у ніч, новини, приготування й голосування; мовчить на промовах і обговореннях
-  const musicOn = !play.finished && !["takefloor", "speech", "lastword", "discussion"].includes(play.phase);
+  // Фонова музика: грає лише під час ночі
+  const musicOn = !play.finished && play.phase === "night";
   useEffect(() => {
     setMusicOn(musicOn);
   }, [musicOn]);
