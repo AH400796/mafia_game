@@ -14,7 +14,8 @@ export function evaluateWinner(players) {
   const rest = alive.length - mafia; // усі не-мафія, маніяк теж рахується як "решта"
   if (alive.length === 0) return "draw";
   if (mafia === 0) return rest === maniac ? "maniac" : "civilians"; // маніяк сам = суперперемога; інакше мирні (з маніяком, якщо живий)
-  if (mafia >= rest) return "mafia";
+  // Живий маніяк може вночі порушити рівновагу, тож за рівності мафія ще не виграла: потрібна строга перевага.
+  if (maniac > 0 ? mafia > rest : mafia >= rest) return "mafia";
   return null;
 }
 

@@ -124,6 +124,7 @@ font-family: var(--font-playfair), serif;
 const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
+const FINALE_MS = 5000;
 const C_GREEN = "#3fa34d";
 const C_PINK = "#ff4545"; // світло-червоний: не взяв слово
 const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
@@ -569,6 +570,82 @@ const PhaseBox = styled(Panel)`
   text-align: center;
 `;
 
+const finaleAnim = keyframes`
+  0% { opacity: 0; transform: scale(0.9); }
+  10% { opacity: 1; transform: scale(1); }
+  90% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+`;
+const FinaleWrap = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+`;
+const FinaleBox = styled.div`
+  background: ${theme.accent};
+  color: #1b1b1b;
+  border-radius: 20px;
+  padding: 28px 56px 36px;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  animation: ${finaleAnim} ${FINALE_MS}ms ease-in-out forwards;
+  .top {
+    font-weight: 600;
+    font-size: 20px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+  .main {
+    margin-top: 10px;
+    font-family: var(--font-playfair), serif;
+    font-weight: 800;
+    font-size: 44px;
+    line-height: 1.15;
+  }
+`;
+
+function launchConfetti() {
+  if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return () => {};
+  let stopped = false;
+  let timer;
+  import("canvas-confetti").then(({ default: confetti }) => {
+    if (stopped) return;
+    const colors = ["#e0a030", "#e04a4a", "#3fa34d", "#4a8fe0", "#c25be0", "#ffffff"];
+    // вибух із центру
+    confetti({ particleCount: 140, spread: 360, startVelocity: 45, origin: { x: 0.5, y: 0.5 }, colors, zIndex: 70 });
+    confetti({ particleCount: 80, spread: 100, startVelocity: 55, origin: { x: 0.5, y: 0.55 }, colors, zIndex: 70 });
+    // далі — падіння зверху
+    const end = Date.now() + FINALE_MS - 800;
+    (function rain() {
+      if (stopped || Date.now() > end) return;
+      confetti({ particleCount: 6, angle: 90, spread: 140, startVelocity: 20, gravity: 0.9, ticks: 260, origin: { x: Math.random(), y: -0.05 }, colors, zIndex: 70 });
+      timer = setTimeout(rain, 90);
+    })();
+  });
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+function Finale({ winner }) {
+  useEffect(() => launchConfetti(), []);
+  const text = { mafia: "Мафія перемогла", civilians: "Мирні перемогли", maniac: "Маніяк переміг", draw: "Нічия" }[winner] || "Гру завершено";
+  return (
+    <FinaleWrap>
+      <FinaleBox>
+        <div className="top">Гра завершена</div>
+        <div className="main">{text}</div>
+      </FinaleBox>
+    </FinaleWrap>
+  );
+}
+
 const blink = keyframes`
   0%, 100% { opacity: 1; }
   50% { opacity: 0.2; }
@@ -946,9 +1023,14 @@ export default function GameScreen({ game, onChanged }) {
       .sort((a, b) => a.seat - b.seat)
       .map((x, i) => [x.seat, i])
   );
+  const [showFinale, setShowFinale] = useState(false);
   const wasFinished = useRef(play.finished);
   useEffect(() => {
-    if (play.finished && !wasFinished.current) playSound(play.winner === "draw" || iWon ? "win" : "lose");
+    if (play.finished && !wasFinished.current) {
+      playSound("victory");
+      setShowFinale(true);
+      setTimeout(() => setShowFinale(false), FINALE_MS + 100);
+    }
     wasFinished.current = play.finished;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play.finished]);
@@ -957,6 +1039,7 @@ export default function GameScreen({ game, onChanged }) {
 
   return (
     <Screen>
+      {showFinale && <Finale winner={play.winner} />}
       <Strip $perRow={perRow}>
         {play.players.map((p) => {
           const mate = !p.isMe && !!p.role && isMafiaRole(me?.role) && isMafiaRole(p.role);
