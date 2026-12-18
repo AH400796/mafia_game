@@ -124,7 +124,7 @@ font-family: var(--font-playfair), serif;
 const C_YELLOW = theme.accent;
 const C_DARK = "#12141c";
 const C_RED = "#c0392b";
-const FINALE_MS = 5000;
+const FINALE_MIN_MS = 5000;
 const C_GREEN = "#3fa34d";
 const C_PINK = "#ff4545"; // світло-червоний: не взяв слово
 const C_VOTES = "#8b1a1a"; // темно-червона рамка кружка з кількістю голосів
@@ -570,12 +570,6 @@ const PhaseBox = styled(Panel)`
   text-align: center;
 `;
 
-const finaleAnim = keyframes`
-  0% { opacity: 0; transform: scale(0.9); }
-  10% { opacity: 1; transform: scale(1); }
-  90% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1); }
-`;
 const FinaleWrap = styled.div`
   position: fixed;
   inset: 0;
@@ -592,7 +586,9 @@ const FinaleBox = styled.div`
   padding: 28px 56px 36px;
   text-align: center;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
-  animation: ${finaleAnim} ${FINALE_MS}ms ease-in-out forwards;
+  opacity: ${(p) => (p.$on ? 1 : 0)};
+  transform: scale(${(p) => (p.$on ? 1 : 0.92)});
+  transition: opacity 0.5s ease-in-out, transform 0.5s ease-in-out;
   .top {
     font-weight: 600;
     font-size: 20px;
@@ -609,7 +605,7 @@ const FinaleBox = styled.div`
   }
 `;
 
-function launchConfetti() {
+function launchConfetti(ms) {
   if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return () => {};
   let stopped = false;
   let timer;
@@ -620,11 +616,11 @@ function launchConfetti() {
     confetti({ particleCount: 140, spread: 360, startVelocity: 45, origin: { x: 0.5, y: 0.5 }, colors, zIndex: 70 });
     confetti({ particleCount: 80, spread: 100, startVelocity: 55, origin: { x: 0.5, y: 0.55 }, colors, zIndex: 70 });
     // далі — падіння зверху
-    const end = Date.now() + FINALE_MS - 800;
+    const end = Date.now() + ms - 800;
     (function rain() {
       if (stopped || Date.now() > end) return;
-      confetti({ particleCount: 6, angle: 90, spread: 140, startVelocity: 20, gravity: 0.9, ticks: 260, origin: { x: Math.random(), y: -0.05 }, colors, zIndex: 70 });
-      timer = setTimeout(rain, 90);
+      confetti({ particleCount: 5, angle: 90, spread: 140, startVelocity: 20, gravity: 0.9, ticks: 260, origin: { x: Math.random(), y: -0.05 }, colors, zIndex: 70 });
+      timer = setTimeout(rain, 100);
     })();
   });
   return () => {
@@ -633,12 +629,21 @@ function launchConfetti() {
   };
 }
 
-function Finale({ winner }) {
-  useEffect(() => launchConfetti(), []);
+function Finale({ winner, ms }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const a = setTimeout(() => setOn(true), 30);
+    const b = setTimeout(() => setOn(false), ms - 500);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [ms]);
+  useEffect(() => launchConfetti(ms), [ms]);
   const text = { mafia: "Мафія перемогла", civilians: "Мирні перемогли", maniac: "Маніяк переміг", draw: "Нічия" }[winner] || "Гру завершено";
   return (
     <FinaleWrap>
-      <FinaleBox>
+      <FinaleBox $on={on}>
         <div className="top">Гра завершена</div>
         <div className="main">{text}</div>
       </FinaleBox>
@@ -1023,13 +1028,15 @@ export default function GameScreen({ game, onChanged }) {
       .sort((a, b) => a.seat - b.seat)
       .map((x, i) => [x.seat, i])
   );
-  const [showFinale, setShowFinale] = useState(false);
+  const [showFinale, setShowFinale] = useState(0);
   const wasFinished = useRef(play.finished);
   useEffect(() => {
     if (play.finished && !wasFinished.current) {
       playSound("victory");
-      setShowFinale(true);
-      setTimeout(() => setShowFinale(false), FINALE_MS + 100);
+      // тримаємо вікно, поки не перевернуться всі картки з ролями (старт 1,5 с + 0,8 с на картку + 0,7 с оберт) + 1,5 с
+      const ms = Math.max(FINALE_MIN_MS, 1500 + Math.max(0, flipOrder.size - 1) * 800 + 700 + 1500);
+      setShowFinale(ms);
+      setTimeout(() => setShowFinale(0), ms + 100);
     }
     wasFinished.current = play.finished;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1039,7 +1046,7 @@ export default function GameScreen({ game, onChanged }) {
 
   return (
     <Screen>
-      {showFinale && <Finale winner={play.winner} />}
+      {showFinale > 0 && <Finale winner={play.winner} ms={showFinale} />}
       <Strip $perRow={perRow}>
         {play.players.map((p) => {
           const mate = !p.isMe && !!p.role && isMafiaRole(me?.role) && isMafiaRole(p.role);
