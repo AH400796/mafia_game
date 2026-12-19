@@ -626,6 +626,7 @@ const LogScroll = styled.div`
   font-size: 15px;
 `;
 
+const SECTION_RE = /^— .+ —$/;
 const LogHead = styled.div`
   margin-top: 6px;
   color: ${theme.accent};
@@ -1042,6 +1043,10 @@ export default function GameScreen({ game, onChanged }) {
       </LogHead>
     );
   for (const e of [...play.events].reverse()) {
+    if (SECTION_RE.test(e.text)) {
+      logItems.push(<LogHead key={e.id}>{e.text}</LogHead>);
+      continue;
+    }
     if (cur && (cur.period !== e.period || cur.day !== e.day)) pushHead(cur);
     cur = { period: e.period, day: e.day };
     logItems.push(

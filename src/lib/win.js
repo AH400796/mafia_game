@@ -4,6 +4,25 @@ import { games, gamePlayers, gameEvents, nightActions } from "../db/schema";
 import { ACTION_KINDS, ROLE_NAMES, WINNER_TEXT, FINISH_EXIT_MS, fmtSeat } from "./gameConfig";
 
 const tag = (n) => `№${fmtSeat(n)}`;
+// Дієслова для підсумку ночей
+const NIGHT_VERB = {
+  shot: "обрав жертвою",
+  mark: "позначив ціль",
+  knife: "обрав жертвою",
+  heal: "лікував",
+  check: "перевірив",
+  boss_check: "перевірив",
+  protect: "захищав",
+};
+const ROLE_GROUPS = [
+  { label: "Мафія", keys: ["boss", "mafia"] },
+  { label: "Маніяк", keys: ["maniac"] },
+  { label: "Шериф", keys: ["sheriff"] },
+  { label: "Лікар", keys: ["doctor"] },
+  { label: "Адвокат", keys: ["lawyer"] },
+  { label: "Мер", keys: ["mayor"] },
+  { label: "Мирні", keys: ["civilian"] },
+];
 const isMafia = (r) => r === "boss" || r === "mafia";
 
 // players: [{ role, alive }] — лише учасники гри. Повертає mafia | civilians | maniac | draw | null (гра триває).
@@ -59,20 +78,31 @@ export async function finishGame(db, gameId, winner) {
     const target = byId.get(a.targetId);
     if (!actor || !target) continue;
     const actorRole = a.kind === "shot" || a.kind === "boss_check" ? "boss" : actor.initialRole ?? actor.role;
-    const line = `${ROLE_NAMES[actorRole]} ${tag(actor.seat)} — ${ACTION_KINDS[a.kind].label.toLowerCase()}: ${tag(target.seat)}`;
+    const line = `${ROLE_NAMES[actorRole]} ${tag(actor.seat)} — ${NIGHT_VERB[a.kind] || ACTION_KINDS[a.kind].label.toLowerCase()} ${tag(target.seat)}`;
     nights.set(a.night, [...(nights.get(a.night) || []), line]);
   }
   const mk = (text) => ({ gameId, day, period: "day", text });
   const rows = [mk(`Гру завершено. ${WINNER_TEXT[winner] || ""}`.trim())];
   if (nights.size) {
-    rows.push(mk("Підсумок ночей:"));
+    rows.push(mk("— ПІДСУМОК НОЧЕЙ —"));
     for (const [n, lines] of nights) rows.push(mk(`Ніч ${n}: ${lines.join("; ")}.`));
   }
-  const roleLine = players
-    .sort((a, b) => a.seat - b.seat)
-    .map((p) => `${tag(p.seat)} — ${ROLE_NAMES[p.initialRole ?? p.role]}${p.initialRole && p.role === "boss" && p.initialRole !== "boss" ? " (згодом Бос)" : ""}`)
-    .join("; ");
-  rows.push(mk(`Ролі гравців: ${roleLine}.`));
+  rows.push(mk("— РОЛІ ГРАВЦІВ —"));
+  const sorted = [...players].sort((x, y) => x.seat - y.seat);
+  const groups = ROLE_GROUPS.map((g) => ({
+    label: g.label,
+    list: sorted.filter((p) => g.keys.includes(p.initialRole ?? p.role)),
+  })).filter((g) => g.list.length);
+  groups.forEach((g, gi) => {
+    const seats = g.list
+      .map((p) => {
+        const init = p.initialRole ?? p.role;
+        const note = init === "boss" ? "(Бос)" : p.role === "boss" && init !== "boss" ? "(згодом Бос)" : "";
+        return `${tag(p.seat)}${note}`;
+      })
+      .join(", ");
+    rows.push(mk(`${g.label} - ${seats}${gi === groups.length - 1 ? "." : ";"}`));
+  });
   await db.insert(gameEvents).values(rows);
   return true;
 }

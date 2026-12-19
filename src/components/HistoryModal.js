@@ -84,6 +84,14 @@ function Detail({ id, onBack, onClose }) {
       );
       last = key;
     }
+    if (/^— .+ —$/.test(e.text)) {
+      items.push(
+        <div className="head" key={e.id}>
+          {e.text}
+        </div>
+      );
+      continue;
+    }
     items.push(
       <div key={e.id} className={e.private ? "priv" : ""}>
         {e.private && <i>[приватне повідомлення] </i>}
