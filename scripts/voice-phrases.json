@@ -4,9 +4,19 @@
     "name": "Charon",
     "modelName": "gemini-3.1-flash-tts-preview"
   },
-  "style": "The measured, calm voice of the narrator—the game host—giving instructions to the other players about what is about to happen.",
+  "style": "Speak at a brisk, steady pace, noticeably faster than a calm storyteller. Deliver every line as a dry, matter-of-fact announcement, like a concise radio news bulletin or a referee stating facts. Flat, neutral emotion: no warmth, no excitement, no storytelling, no drawn-out vowels, no dramatic pauses. Short crisp sentences with a clearly falling intonation at the end of each sentence. Low, composed male voice.",
   "phrases": [
-    { "id": "test_night", "text": "Настає ніч. Місто засинає." },
-    { "id": "test_morning", "text": "Місто прокидається. Настав ранок." }
+    {
+      "id": "test_night",
+      "text": "Настає ніч. Місто засинає."
+    },
+    {
+      "id": "test_morning",
+      "text": "Настав ранок. Місто прокидається."
+    },
+    {
+      "id": "test_news",
+      "text": "Цієї ночі мафія вбила гравця під номером сім."
+    }
   ]
 }
