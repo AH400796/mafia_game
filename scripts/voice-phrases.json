@@ -4,7 +4,7 @@
     "name": "Charon",
     "modelName": "gemini-3.1-flash-tts-preview"
   },
-  "style": "Read each line like an automated system announcement or a log entry being read aloud. Completely flat, monotone, emotionless delivery: no emphasis on any word, no expressive intonation, no warmth, no drama, no news-anchor energy, no storytelling. Neutral medium pace, steady and even. Plain statement of fact, low composed male voice. Each sentence ends with a simple neutral falling tone.",
+  "style": "Read each line like an automated system announcement or a log entry being read aloud. Completely flat, monotone, emotionless delivery: no emphasis on any word, no expressive intonation, no warmth, no drama, no news-anchor energy, no storytelling. Fast, brisk pace, clearly quicker than normal conversational speech, but steady and even, with no pauses between sentences longer than a brief beat. Plain statement of fact, low composed male voice. Each sentence ends with a simple neutral falling tone.",
   "phrases": [
     {
       "id": "test_night",
