@@ -215,6 +215,7 @@ export default function CreateGame({ game, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [botCount, setBotCount] = useState(4);
+  const [openVoting, setOpenVoting] = useState(false);
 
   const candidates = game.candidates || [];
   const n = game.participants.length;
@@ -376,6 +377,16 @@ export default function CreateGame({ game, onChanged }) {
           <div style={{ color: rolesOk ? theme.muted : theme.red, fontSize: 14 }}>
             Ролей {total} з {n} учасників
           </div>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, cursor: "pointer" }}>
+            <input type="checkbox" checked={openVoting} onChange={(e) => setOpenVoting(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>
+              Відкрите голосування
+              <div style={{ color: theme.muted, fontSize: 12 }}>
+                Увімкнено: лічильники голосів на іконках бачать усі. Вимкнено (за замовчуванням): до кінця голосування їх
+                бачить лише мафія, решта дізнається підсумок після голосування.
+              </div>
+            </span>
+          </label>
           <Button
             disabled={n < MIN_PLAYERS}
             onClick={() => setRoles({ ...emptyRoles(), ...balancedRoles(n) })}
@@ -402,7 +413,7 @@ export default function CreateGame({ game, onChanged }) {
           disabled={busy || !canStart}
           onClick={() => {
             primeMusic();
-            act(() => post("/api/games/start", { roles }));
+            act(() => post("/api/games/start", { roles, openVoting }));
           }}
         >
           Створити гру

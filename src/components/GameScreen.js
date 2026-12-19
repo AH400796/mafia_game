@@ -507,11 +507,78 @@ const NewsHead = styled.div`
   color: ${theme.accent};
 `;
 
-const NewsLine = styled.div`
-  font-size: ${(p) => (p.$last ? 20 : 16)}px;
-  color: ${(p) => (p.$last ? theme.text : theme.muted)};
-  ${(p) => (p.$private ? "border-left: 3px solid " + theme.accent + "; padding-left: 10px;" : "")}
+
+const infoIn = keyframes`
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 `;
+// Екран подій: жовта «табло»-картка (не кнопка: без ховеру й курсору-руки)
+const InfoCard = styled.div`
+  flex: 1;
+  min-height: 270px;
+  background: ${theme.accent};
+  color: #1b1b1b;
+  border-radius: 16px;
+  padding: 16px 28px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  cursor: default;
+  .head {
+    width: 100%;
+    padding-bottom: 12px;
+    border-bottom: 2px dashed rgba(27, 27, 27, 0.45);
+    font-weight: 600;
+    font-size: 20px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.85;
+  }
+  .body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding-top: 8px;
+  }
+  .main {
+    font-family: var(--font-playfair), serif;
+    font-weight: 800;
+    font-size: clamp(30px, 3.4vw, 54px);
+    line-height: 1.2;
+    animation: ${infoIn} 0.35s ease-out;
+  }
+  .sub {
+    font-weight: 600;
+    font-size: 24px;
+    min-height: 32px;
+  }
+`;
+
+// Текст, що «дописується» по літері
+function Typewriter({ text }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!text) return setN(0);
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return setN(text.length);
+    }
+    setN(0);
+    const t = setInterval(() => {
+      setN((v) => {
+        if (v >= text.length) {
+          clearInterval(t);
+          return v;
+        }
+        return v + 1;
+      });
+    }, 28);
+    return () => clearInterval(t);
+  }, [text]);
+  return <>{text.slice(0, n)}</>;
+}
 
 const Actions = styled(Panel)`
   flex: 1 1 360px;
@@ -729,28 +796,6 @@ function useCountdown(play, onDue) {
   return left;
 }
 
-function hint(play, me) {
-  if (!me?.alive) return "Ви вибули з гри. Ви спостерігаєте за грою зі свого місця.";
-  switch (play.phase) {
-    case "night":
-      if (play.day === 1) {
-        return isMafiaRole(me.role)
-          ? "Ознайомча ніч: познайомтесь з командою мафії. Дій цієї ночі немає."
-          : "Ознайомча ніч. Місто спить.";
-      }
-      return "";
-    case "lastword":
-      return "Звучить прощальне слово.";
-    case "takefloor":
-    case "speech":
-      return "Йдуть промови. Слово по черзі; висувати кандидатів можна лише під час своєї промови.";
-    case "voting":
-      return "Відкрите голосування: натисніть урну й оберіть одного з кандидатів. Голос можна змінити до кінця таймера.";
-    default:
-      return "";
-  }
-}
-
 const SOUND_FOR_KIND = {
   shot: "shot",
   knife: "knife",
@@ -776,11 +821,16 @@ export default function GameScreen({ game, onChanged }) {
   useEffect(() => {
     setError("");
   }, [play.phase, play.day, play.phaseEndsAt]);
+  // повідомлення про помилку зникає саме за кілька секунд
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(""), 4000);
+    return () => clearTimeout(t);
+  }, [error]);
 
   const left = useCountdown(play, onChanged);
   const info0 = PHASE_INFO[play.phase] || { title: "", period: "day" };
-  // перша ніч ознайомча: рольових дій нема, тож не згадуємо їх
-  const info = play.phase === "night" && play.day === 1 ? { ...info0, sub: "Місто спить." } : info0;
+  const info = info0;
   const total = (play.phaseSeconds || 0) * 1000;
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
@@ -986,22 +1036,67 @@ export default function GameScreen({ game, onChanged }) {
   }
   if (cur) pushHead(cur);
 
-  // «Що відбувається»: заголовок фази + останні події (дублюємо лог великим шрифтом)
-  const newsEvents = play.events
-    .filter(
-      (e) =>
-        e.day === play.day &&
-        !e.text.startsWith("Ваша роль") &&
-        (e.period === info.period || (info.period === "day" && e.private && e.period === "night"))
-    )
-    .slice(-5);
-  const headline = speaker
-    ? play.phase === "takefloor"
-      ? `Слово пропонується гравцю №${fmtSeat(speaker)}`
-      : play.phase === "lastword"
-        ? `Прощальне слово гравця №${fmtSeat(speaker)}`
-        : `Говорить гравець №${fmtSeat(speaker)}`
-    : info.title;
+  // ---------- Екран подій ----------
+  const tag = (x) => `№${fmtSeat(x)}`;
+  const nomList = (arr) => (arr.length === 1 ? tag(arr[0]) : `${arr.slice(0, -1).map(tag).join(", ")} та ${tag(arr[arr.length - 1])}`);
+  function newsText() {
+    const causes = play.phaseData?.causes || [];
+    const deaths = play.phaseData?.deaths || [];
+    if (!deaths.length) return "Цієї ночі ніхто не загинув";
+    if (!causes.length) return `Цієї ночі загинув гравець ${deaths.map(tag).join(", ")}`;
+    const parts = causes.map((c) => {
+      const by = c.by || [];
+      if (by.includes("mafia") && by.includes("maniac")) return `мафія і маніяк вбили гравця ${tag(c.seat)}`;
+      if (by.includes("maniac")) return `маніяк зарізав гравця ${tag(c.seat)}`;
+      return `мафія застрелила гравця ${tag(c.seat)}`;
+    });
+    return `Цієї ночі ${parts.join(", ")}`;
+  }
+  function eventScreen() {
+    const who = speaker != null ? tag(speaker) : "";
+    switch (play.phase) {
+      case "prep_night":
+        return { head: "Приготуйтесь до ночі", main: "Місто засинає" };
+      case "prep_morning":
+        return { head: "Приготуйтесь до ранку", main: "Місто прокидається" };
+      case "news":
+        return { head: "Час новин", main: newsText() };
+      case "lastword":
+        return {
+          head: play.phaseData?.after === "vote" ? "Останнє слово страченого" : "Останнє слово загиблих",
+          main: `Останнє слово надається гравцю ${who}`,
+        };
+      case "prep_talk":
+        return { head: "Промови та обговорення", main: "Починаються промови" };
+      case "takefloor":
+        return { head: "Промови та обговорення", main: `Слово надається гравцю ${who}` };
+      case "speech": {
+        const nm = dayInfo?.speakerNomination;
+        return {
+          head: "Промови та обговорення",
+          main: `Говорить гравець ${who}`,
+          sub: nm == null ? "" : nm === speaker ? `Гравець ${who} висунув себе` : `Гравець ${who} висунув гравця ${tag(nm)}`,
+        };
+      }
+      case "discussion":
+        return { head: play.day === 1 ? "Ознайомчий день" : "Промови та обговорення", main: "Загальне обговорення" };
+      case "prep_vote": {
+        const nn = play.phaseData?.nominees || [];
+        return {
+          head: "Голосування",
+          main: nn.length ? `На голосування висунуто ${nn.length > 1 ? "гравців" : "гравця"} ${nomList(nn)}` : "Нікого не висунуто. Голосування не відбулось",
+          sub: nn.length ? "Зробіть вірний вибір" : undefined,
+        };
+      }
+      case "voting":
+        return { head: "Голосування", main: me?.alive ? "Зробіть вірний вибір" : "Триває голосування" };
+      default:
+        return { head: info.title, main: info.sub };
+    }
+  }
+  const actionMode =
+    !play.finished && (!!voting?.open || !!dayInfo?.canTake || !!dayInfo?.canEnd || (night?.kinds?.length > 0 && !!night?.open));
+  const screen = eventScreen();
 
   // результат для мене: мафія / маніяк / мирні
   const myTeam = me ? (isMafiaRole(me.role) ? "mafia" : me.role === "maniac" ? "maniac" : "civilians") : null;
@@ -1042,7 +1137,7 @@ export default function GameScreen({ game, onChanged }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play.finished]);
 
-  const teammates = play.players.filter((p) => !p.isMe && p.alive && isMafiaRole(p.role));
+  const allies = play.players.filter((p) => !p.isMe && p.role && isMafiaRole(p.role));
 
   return (
     <Screen>
@@ -1124,7 +1219,7 @@ export default function GameScreen({ game, onChanged }) {
                   </StatusRow>
                 )}
                 {out && <DeadMark src="/status/out.png" alt="" />}
-                {!out && voting && voting.nominees.includes(p.seat) && (
+                {!out && voting && voting.votersVisible && voting.nominees.includes(p.seat) && (
                   <Circle
                     $bg={C_YELLOW}
                     $border={C_VOTES}
@@ -1162,9 +1257,24 @@ export default function GameScreen({ game, onChanged }) {
               № {fmtSeat(me.seat)}
             </div>
           )}
+          {!play.finished && isMafiaRole(me?.role) && (
+            <div style={{ fontSize: 14, color: theme.muted }}>
+              Ваші спільники:
+              <div style={{ color: theme.text, marginTop: 2 }}>
+                {allies.length
+                  ? allies.map((t, i) => (
+                      <span key={t.seat} style={{ opacity: t.alive ? 1 : 0.5, textDecoration: t.alive ? "none" : "line-through" }}>
+                        {i ? ", " : ""}№{fmtSeat(t.seat)}
+                        {t.role === "boss" ? " (Бос)" : ""}
+                      </span>
+                    ))
+                  : "немає"}
+              </div>
+            </div>
+          )}
         </RoleBox>
         <Actions>
-          <div style={{ color: theme.muted, fontSize: 13 }}>{play.finished ? "Результат гри" : "Ваші доступні дії"}</div>
+          <div style={{ color: theme.muted, fontSize: 13 }}>{play.finished ? "Результат гри" : actionMode ? "Ваші доступні дії" : "Екран подій"}</div>
           {play.finished ? (
             <>
               <NewsHead>{WINNER_TEXT[play.winner] || "Гру завершено."}</NewsHead>
@@ -1201,16 +1311,7 @@ export default function GameScreen({ game, onChanged }) {
                     ? "Ваш голос враховано. Щоб змінити, натисніть урну й оберіть іншого кандидата."
                     : "Натисніть урну, потім оберіть кандидата. Не проголосували — голос пропущено."}
               </div>
-              {voting.nominees.map((s) => {
-                const pl = play.players.find((x) => x.seat === s);
-                const vs = voting.voters[s] || [];
-                return (
-                  <NewsLine key={s}>
-                    № {fmtSeat(s)} · {pl?.name} — {vs.length} гол.
-                    {vs.length ? ` (${vs.map((x) => "№" + fmtSeat(x)).join(", ")})` : ""}
-                  </NewsLine>
-                );
-              })}
+              <div style={{ color: theme.muted, fontSize: 13 }}>Висунуто: {voting.nominees.map(tag).join(", ")}</div>
             </>
           ) : dayInfo?.canTake ? (
             <>
@@ -1266,34 +1367,30 @@ export default function GameScreen({ game, onChanged }) {
                   : "Оберіть дію, потім гравця. Вибір можна змінити до кінця ночі; не обрали — дію пропущено."}
               </div>
             </>
-          ) : play.phase === "night" && me?.alive ? (
+          ) : play.phase === "night" ? (
             <NightScene>
               <img src="/scenes/night_city.svg" alt="" />
               <div className="caption">
                 <b>Місто спить…</b>
-                {play.day === 1 ? hint(play, me) : ""}
+                {play.day === 1 ? (isMafiaRole(me?.role) ? "Ознайомча ніч. Мафія знайомиться" : "Ознайомча ніч") : ""}
               </div>
             </NightScene>
           ) : (
-            <>
-              <NewsHead>{headline}</NewsHead>
-              <div style={{ color: theme.muted, fontSize: 14 }}>{hint(play, me) || info.sub}</div>
-              {newsEvents.map((e, i) => (
-                <NewsLine key={e.id} $last={i === newsEvents.length - 1} $private={e.private}>
-                  {e.text}
-                </NewsLine>
-              ))}
-            </>
+            <InfoCard>
+              <div className="head">{screen.head}</div>
+              <div className="body">
+                <div className="main" key={screen.main}>
+                  {screen.main}
+                </div>
+                {screen.sub !== undefined && (
+                  <div className="sub">
+                    <Typewriter text={screen.sub} />
+                  </div>
+                )}
+              </div>
+            </InfoCard>
           )}
           {error && <ErrorText>{error}</ErrorText>}
-          {!play.finished && teammates.length > 0 && (
-            <div style={{ color: theme.muted, fontSize: 14 }}>
-              Команда мафії:{" "}
-              {teammates
-                .map((t) => `№${fmtSeat(t.seat)}${t.role === "boss" ? " (Бос)" : ""}`)
-                .join(", ")}
-            </div>
-          )}
         </Actions>
 
         <PhaseBox>

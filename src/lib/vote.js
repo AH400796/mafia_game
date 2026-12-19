@@ -1,7 +1,7 @@
 // Голосування на шибениці: відкрите, серед висунутих. Без імпорту з engine.js (щоб не було циклу).
 import { and, eq } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, nominations, votes, nightActions, users } from "../db/schema";
-import { fmtSeat } from "./gameConfig";
+import { fmtSeat, isMafiaRole } from "./gameConfig";
 
 const tag = (n) => `№${fmtSeat(n)}`;
 
@@ -139,10 +139,15 @@ export async function getVoteView(db, g, rows, userId) {
   }
   for (const s of nominees) voters[s].sort((a, b) => a - b);
   const me = rows.find((r) => r.userId === userId);
+  // Закрите голосування (за замовчуванням): хто за кого, до кінця не видно нікому, крім мафії.
+  const openVoting = !!g.settings?.openVoting;
+  const visible = openVoting || (!!me && isMafiaRole(me.role));
   return {
     open: !!me && me.alive && me.status === "accepted" && g.pausedRemainingMs == null,
     nominees,
-    voters,
+    voters: visible ? voters : Object.fromEntries(nominees.map((s) => [s, []])),
+    votersVisible: visible,
+    openVoting,
     myVote,
   };
 }

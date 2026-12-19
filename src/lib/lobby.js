@@ -360,7 +360,7 @@ export async function saveTimers(db, input) {
 }
 
 // Старт гри: роздача випадкових номерів і ролей.
-export async function startGame(db, creatorId, rolesInput) {
+export async function startGame(db, creatorId, rolesInput, opts = {}) {
   const g = await getActiveGame(db, creatorId);
   if (!g || g.creatorId !== creatorId || g.status !== "lobby") {
     return { error: "Гру не знайдено", status: 404 };
@@ -398,7 +398,7 @@ export async function startGame(db, creatorId, rolesInput) {
     .set({
       status: "active",
       startedAt: new Date(),
-      settings: { timers, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
+      settings: { timers, openVoting: !!opts.openVoting, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
     })
     .where(eq(games.id, g.gameId));
   await initGame(db, g.gameId, timers);

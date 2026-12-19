@@ -109,6 +109,12 @@ export async function getDayView(db, g, rows, userId) {
     canTake: !!mine && g.phase === "takefloor",
     canEnd: !!mine && g.phase === "speech",
     canNominate: !!mine && g.phase === "speech",
+    // кого щойно висунув той, хто зараз говорить (це бачать усі)
+    speakerNomination: (() => {
+      if (speaker == null || g.phase !== "speech") return null;
+      const n = noms.find((x) => seatOf.get(x.nominatorId) === speaker);
+      return n ? seatOf.get(n.targetId) ?? null : null;
+    })(),
     myNomination: myNom ? seatOf.get(myNom.targetId) ?? null : null,
     nominees: [...new Set(noms.map((n) => seatOf.get(n.targetId)).filter((s) => s != null))].sort((a, b) => a - b),
     spoke: g.phaseData?.spoke || [],

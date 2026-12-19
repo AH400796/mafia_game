@@ -4,5 +4,5 @@ import { startGame } from "@/lib/lobby";
 
 export const POST = authed(async (user, request) => {
   const body = await request.json().catch(() => ({}));
-  return startGame(getDb(), user.id, body.roles);
+  return startGame(getDb(), user.id, body.roles, { openVoting: !!body.openVoting });
 });

@@ -474,6 +474,15 @@ export async function playerLeftGame(db, gameId, userId) {
 
 // Що бачить конкретний гравець: свої дані, чужі ролі приховані
 // (мафія бачить Боса й мафіозі; ролі решти — лише наприкінці гри).
+// Що з даних фази можна показувати клієнту (без нічних жертв до ранку й без прапорця кінця гри).
+function publicPhaseData(g) {
+  const d = g.phaseData;
+  if (!d) return null;
+  if (g.phase === "prep_morning") return null;
+  const { end, ...rest } = d; // eslint-disable-line no-unused-vars
+  return rest;
+}
+
 export async function getGameView(db, gameId, userId) {
   const [g] = await db.select().from(games).where(eq(games.id, gameId));
   const rows = await db
@@ -587,7 +596,7 @@ export async function getGameView(db, gameId, userId) {
     finished: g.status === "finished",
     winner: g.winner,
     day: g.day,
-    phaseData: g.phaseData,
+    phaseData: publicPhaseData(g),
     phaseSeconds: phaseSeconds(g),
     phaseEndsAt: g.phaseEndsAt ? g.phaseEndsAt.toISOString() : null,
     serverNow: new Date().toISOString(),
