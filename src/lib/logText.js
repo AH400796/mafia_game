@@ -10,6 +10,10 @@ export function logToText(events) {
       lines.push(`— ${e.period === "night" ? "НІЧ" : "ДЕНЬ"} ${e.day} —`);
       last = key;
     }
+    if (/^— .+ —$/.test(e.text)) {
+      lines.push("", e.text);
+      continue;
+    }
     lines.push(`${e.private ? "[приватне повідомлення] " : ""}${e.text}`);
   }
   return lines.join("\n");
