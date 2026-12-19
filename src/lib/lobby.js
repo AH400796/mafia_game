@@ -398,7 +398,7 @@ export async function startGame(db, creatorId, rolesInput, opts = {}) {
     .set({
       status: "active",
       startedAt: new Date(),
-      settings: { timers, openVoting: !!opts.openVoting, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
+      settings: { timers, openVoting: !!opts.openVoting, announceHeal: !!opts.announceHeal, roles: { boss: 1, sheriff: 1, ...v.roles, civilian: v.civilians } },
     })
     .where(eq(games.id, g.gameId));
   await initGame(db, g.gameId, timers);

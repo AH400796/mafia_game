@@ -216,6 +216,7 @@ export default function CreateGame({ game, onChanged }) {
   const [error, setError] = useState("");
   const [botCount, setBotCount] = useState(4);
   const [openVoting, setOpenVoting] = useState(false);
+  const [announceHeal, setAnnounceHeal] = useState(false);
 
   const candidates = game.candidates || [];
   const n = game.participants.length;
@@ -304,6 +305,16 @@ export default function CreateGame({ game, onChanged }) {
             <span style={{ color:"#2b96c0" }}>+ у грі</span>     
             <span style={{ color: theme.red }}>✕ відмовився (можливе повторне запрошення)</span>                       
           </Legend>
+          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, cursor: "pointer" }}>
+            <input type="checkbox" checked={announceHeal} onChange={(e) => setAnnounceHeal(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>
+              Оголошувати порятунок лікарем
+              <div style={{ color: theme.muted, fontSize: 12 }}>
+                Увімкнено: у ранкових новинах усі чують, що лікар урятував гравця (від мафії чи маніяка). Вимкнено (за
+                замовчуванням): про порятунок знають лише лікар, мафія й маніяк.
+              </div>
+            </span>
+          </label>
           <Button $primary disabled={busy || pickedIds.length === 0} onClick={invite}>
             Запросити гравців ({pickedIds.length})
           </Button>
@@ -413,7 +424,7 @@ export default function CreateGame({ game, onChanged }) {
           disabled={busy || !canStart}
           onClick={() => {
             primeMusic();
-            act(() => post("/api/games/start", { roles, openVoting }));
+            act(() => post("/api/games/start", { roles, openVoting, announceHeal }));
           }}
         >
           Створити гру

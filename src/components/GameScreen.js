@@ -1066,15 +1066,21 @@ export default function GameScreen({ game, onChanged }) {
   function newsText() {
     const causes = play.phaseData?.causes || [];
     const deaths = play.phaseData?.deaths || [];
-    if (!deaths.length) return "Цієї ночі ніхто не загинув";
-    if (!causes.length) return `Цієї ночі загинув гравець ${deaths.map(tag).join(", ")}`;
+    const saves = play.phaseData?.saves || [];
+    const savedSeats = [...new Set(saves.map((s) => s.seat))];
+    const saveText = saves.map((s) => `лікар врятував від ${s.by === "mafia" ? "мафії" : "маніяка"} гравця ${tag(s.seat)}`);
+    if (!deaths.length) {
+      if (savedSeats.length) return `Цієї ночі нічого не трапилось завдяки лікарю, який врятував гравця ${savedSeats.map(tag).join(", ")}`;
+      return "Цієї ночі ніхто не загинув";
+    }
+    if (!causes.length) return [`Цієї ночі загинув гравець ${deaths.map(tag).join(", ")}`, ...saveText].join(", а ");
     const parts = causes.map((c) => {
       const by = c.by || [];
       if (by.includes("mafia") && by.includes("maniac")) return `мафія і маніяк вбили гравця ${tag(c.seat)}`;
       if (by.includes("maniac")) return `маніяк зарізав гравця ${tag(c.seat)}`;
       return `мафія застрелила гравця ${tag(c.seat)}`;
     });
-    return `Цієї ночі ${parts.join(", ")}`;
+    return `Цієї ночі ${[...parts, ...saveText].join(", а ")}`;
   }
   function tallyLines() {
     return (play.phaseData?.tally || []).map(

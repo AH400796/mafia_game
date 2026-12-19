@@ -60,15 +60,21 @@ export function phaseSeconds(g) {
 }
 
 // Новини ранку: хто кого вбив (мафія/маніяк), без розкриття особистостей. Про порятунок лікаря публічно не пишемо.
-function deathLines(deaths, causes) {
-  if (!deaths.length) return ["Ніч минула спокійно. Ніхто не загинув."];
-  if (!causes?.length) return deaths.map((s) => `Цієї ночі загинув гравець ${seatTag(s)}.`);
-  return causes.map((c) => {
+function deathLines(deaths, causes, saves = []) {
+  // saves — лише якщо ввімкнено «Оголошувати порятунок лікарем»
+  const seatsSaved = [...new Set(saves.map((s) => s.seat))];
+  if (!deaths.length) {
+    if (seatsSaved.length) return [`Цієї ночі нічого не трапилось завдяки лікарю, який врятував гравця ${seatsSaved.map(seatTag).join(", ")}.`];
+    return ["Ніч минула спокійно. Ніхто не загинув."];
+  }
+  const saveLines = saves.map((s) => `Лікар врятував від ${s.by === "mafia" ? "мафії" : "маніяка"} гравця ${seatTag(s.seat)}.`);
+  if (!causes?.length) return [...deaths.map((s) => `Цієї ночі загинув гравець ${seatTag(s)}.`), ...saveLines];
+  return [...causes.map((c) => {
     const by = c.by || [];
     if (by.includes("mafia") && by.includes("maniac")) return `Мафія і маніяк вбили гравця ${seatTag(c.seat)}.`;
     if (by.includes("maniac")) return `Маніяк зарізав гравця ${seatTag(c.seat)}.`;
     return `Мафія застрелила гравця ${seatTag(c.seat)}.`;
-  });
+  }), ...saveLines];
 }
 
 // Після ходу промовця: записуємо результат (spoke/skipped) і передаємо слово наступному живому.
@@ -147,13 +153,13 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
       return {
         phase: "news",
         day,
-        data: { deaths, causes: g.phaseData?.causes || [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
+        data: { deaths, causes: g.phaseData?.causes || [], saves: g.phaseData?.saves || [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
         seconds: t.news,
         events: [
           ev("Настав ранок.", "day"),
           ...(day === 1
             ? [ev("Ознайомчий день: одне загальне обговорення, без промов, висування й голосування.", "day")]
-            : deathLines(deaths, g.phaseData?.causes).map((x) => ev(x, "day"))),
+            : deathLines(deaths, g.phaseData?.causes, g.phaseData?.saves || []).map((x) => ev(x, "day"))),
         ],
       };
     }
@@ -299,7 +305,11 @@ export async function advanceIfDue(db, gameId) {
     let nightResult = null;
     if (g.phase === "night") {
       nightResult = await resolveNight(db, g);
-      next.data = { deaths: nightResult.deaths, causes: nightResult.causes };
+      next.data = {
+        deaths: nightResult.deaths,
+        causes: nightResult.causes,
+        ...(g.settings?.announceHeal ? { saves: nightResult.saves } : {}),
+      };
     }
     // умови перемоги: перевіряємо після загибелі (кінець ночі / шибениця); гра завершиться після прощальних слів
     let endW = null;

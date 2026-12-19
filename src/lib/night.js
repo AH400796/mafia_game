@@ -101,7 +101,7 @@ async function teamEvent(db, g, text) {
 
 // Розв'язання ночі (без змін у базі): хто загине і які приватні повідомлення отримають гравці.
 export async function resolveNight(db, g) {
-  if (g.day < 2) return { deaths: [], causes: [], privateEvents: [], results: [] };
+  if (g.day < 2) return { deaths: [], causes: [], saves: [], privateEvents: [], results: [] };
   const players = await alivePlayers(db, g.id);
   const bySeatId = new Map(players.map((p) => [p.userId, p]));
   const acts = await db
@@ -192,7 +192,11 @@ export async function resolveNight(db, g) {
     else continue;
     results.push({ actorId: a.actorId, kind: a.kind, ok });
   }
-  return { deaths, causes, privateEvents, results };
+  // зірвані напади (для публічного оголошення, якщо в грі ввімкнено «Оголошувати порятунок лікарем»)
+  const saves = saved
+    .map((s) => ({ seat: bySeatId.get(s.target)?.seat, by: s.by }))
+    .filter((s) => s.seat != null);
+  return { deaths, causes, saves, privateEvents, results };
 }
 
 // Ранок: убиті вибувають. Якщо загинув Бос — випадковий мафіозі стає новим Босом.
