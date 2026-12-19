@@ -360,9 +360,9 @@ export async function advanceIfDue(db, gameId) {
     // ранок / шибениця: загиблі вибувають, при загибелі Боса чи мера призначається новий
     let extraEvents = [];
     if (g.phase === "prep_morning") {
-      extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || [], g.phaseData?.causes || []);
+      extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || [], g.phaseData?.causes || [], { noSuccession: !!endW });
     } else if (vr?.executed != null) {
-      extraEvents = await applyDeaths(db, g, [vr.executed], [{ seat: vr.executed, by: ["vote"] }]);
+      extraEvents = await applyDeaths(db, g, [vr.executed], [{ seat: vr.executed, by: ["vote"] }], { noSuccession: !!endW });
     }
     if (next.events.length) {
       await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));

@@ -4,6 +4,7 @@
 const KEY_VOL = "mafia.volume";
 const KEY_MUTE = "mafia.muted";
 const KEY_MUSIC = "mafia.musicVolume";
+const KEY_VOICE = "mafia.voiceVolume";
 
 function read(key, fallback) {
   try {
@@ -35,6 +36,14 @@ export function getMusicVolume() {
 export function setMusicVolume(v) {
   write(KEY_MUSIC, Math.min(1, Math.max(0, v)));
   musicApply();
+}
+export function getVoiceVolume() {
+  if (typeof window === "undefined") return 0.8;
+  const v = parseFloat(read(KEY_VOICE, "0.8"));
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8;
+}
+export function setVoiceVolume(v) {
+  write(KEY_VOICE, Math.min(1, Math.max(0, v)));
 }
 export function isMuted() {
   if (typeof window === "undefined") return false;
