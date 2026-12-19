@@ -205,7 +205,7 @@ function PlayerFace({ p, known, finished, revealed, flipIndex, fill, stroke }) {
   const has = useHasPortrait(p.role);
   const sil = <Silhouette fill={fill} stroke={stroke} />;
   if (known && p.role) {
-    if (has) return <RolePortrait role={p.role} />;
+    if (has) return <RolePortrait role={p.role} dead={!p.alive} />;
     return (
       <>
         {sil}
@@ -218,7 +218,7 @@ function PlayerFace({ p, known, finished, revealed, flipIndex, fill, stroke }) {
       <FlipCard $flipped={revealed} $delay={flipIndex * 0.8}>
         <div className="face front">{sil}</div>
         <div className="face back">
-          <RolePortrait role={p.role} />
+          <RolePortrait role={p.role} dead={!p.alive} />
         </div>
       </FlipCard>
     );
@@ -283,7 +283,7 @@ const PortraitCard = styled.div`
   width: 100%;
   height: 100%;
   border-radius: 10px;
-  background: ${theme.accent};
+  background: ${(p) => (p.$dead ? "#7d7d7d" : theme.accent)};
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -292,6 +292,7 @@ const PortraitCard = styled.div`
   font-family: var(--font-playfair), serif;
   text-align: center;
   img {
+    ${(p) => (p.$dead ? "filter: grayscale(1) brightness(0.8);" : "")}
     width: 92%;
     height: 94%;
     object-fit: contain;
@@ -304,10 +305,10 @@ const PortraitCard = styled.div`
   }
 `;
 
-function RolePortrait({ role }) {
+function RolePortrait({ role, dead }) {
   const has = useHasPortrait(role);
   return (
-    <PortraitCard>
+    <PortraitCard $dead={dead}>
       {has ? <img src={`/roles/${role}.png`} alt={ROLE_NAMES[role]} /> : <span>{ROLE_NAMES[role]}</span>}
     </PortraitCard>
   );
@@ -339,6 +340,7 @@ const FlipCard = styled.div`
 `;
 
 const Portrait = styled.div`
+  position: relative;
   width: 130px;
   height: 150px;
   border: none;
@@ -1298,7 +1300,8 @@ export default function GameScreen({ game, onChanged }) {
             <div style={{ color: theme.accent, fontSize: 14, marginTop: -4 }}>і Мер міста</div>
           )}
           <Portrait>
-            {me?.role ? <RolePortrait role={me.role} /> : "портрет ролі"}
+            {me?.role ? <RolePortrait role={me.role} dead={!me.alive} /> : "портрет ролі"}
+            {me?.role && !me.alive && <DeadMark src="/status/out.png" alt="" />}
           </Portrait>
           {me?.seat != null && (
             <div style={{ fontFamily: "var(--font-playfair), serif", fontSize: 22, color: theme.text }}>
@@ -1310,7 +1313,12 @@ export default function GameScreen({ game, onChanged }) {
               Ваші спільники:
               <div style={{ color: theme.text, marginTop: 2 }}>
                 {allies.map((t, i) => (
-                  <span key={t.seat} style={{ opacity: t.alive ? 1 : 0.5, textDecoration: t.alive ? "none" : "line-through" }}>
+                  <span key={t.seat} style={{
+                      opacity: t.alive ? 1 : 0.6,
+                      textDecoration: t.alive ? "none" : "line-through",
+                      textDecorationColor: C_RED,
+                      textDecorationThickness: "1px",
+                    }}>
                     {i ? ", " : ""}№{fmtSeat(t.seat)}
                     {t.role === "boss" ? " (Бос)" : ""}
                   </span>
