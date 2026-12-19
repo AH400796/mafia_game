@@ -6,6 +6,7 @@ import styled from "styled-components";
 import { fetcher } from "@/lib/api";
 import { theme } from "@/lib/theme";
 import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
+import CopyLogButton from "./CopyLogButton";
 import { ROLE_NAMES, WINNER_TEXT, fmtSeat } from "@/lib/gameConfig";
 
 const List = styled.ul`
@@ -85,7 +86,7 @@ function Detail({ id, onBack, onClose }) {
     }
     items.push(
       <div key={e.id} className={e.private ? "priv" : ""}>
-        {e.private && <i>[лише для №{e.toSeat != null ? fmtSeat(e.toSeat) : "?"}] </i>}
+        {e.private && <i>[приватне повідомлення] </i>}
         {e.text}
       </div>
     );
@@ -110,6 +111,7 @@ function Detail({ id, onBack, onClose }) {
       )}
       <Row>
         <Button onClick={onBack}>До списку ігор</Button>
+        {data && <CopyLogButton events={data.events} />}
         <Button onClick={onClose}>Закрити</Button>
       </Row>
     </>

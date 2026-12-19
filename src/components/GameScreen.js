@@ -6,6 +6,7 @@ import { post } from "@/lib/api";
 import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
+import CopyLogButton from "./CopyLogButton";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
 
 const Screen = styled.main`
@@ -1304,18 +1305,16 @@ export default function GameScreen({ game, onChanged }) {
               № {fmtSeat(me.seat)}
             </div>
           )}
-          {!play.finished && isMafiaRole(me?.role) && (
+          {!play.finished && isMafiaRole(me?.role) && allies.length > 0 && (
             <div style={{ fontSize: 14, color: theme.muted }}>
               Ваші спільники:
               <div style={{ color: theme.text, marginTop: 2 }}>
-                {allies.length
-                  ? allies.map((t, i) => (
-                      <span key={t.seat} style={{ opacity: t.alive ? 1 : 0.5, textDecoration: t.alive ? "none" : "line-through" }}>
-                        {i ? ", " : ""}№{fmtSeat(t.seat)}
-                        {t.role === "boss" ? " (Бос)" : ""}
-                      </span>
-                    ))
-                  : "немає"}
+                {allies.map((t, i) => (
+                  <span key={t.seat} style={{ opacity: t.alive ? 1 : 0.5, textDecoration: t.alive ? "none" : "line-through" }}>
+                    {i ? ", " : ""}№{fmtSeat(t.seat)}
+                    {t.role === "boss" ? " (Бос)" : ""}
+                  </span>
+                ))}
               </div>
             </div>
           )}
@@ -1497,6 +1496,7 @@ export default function GameScreen({ game, onChanged }) {
               <Button $primary onClick={() => act(() => post("/api/games/leave"))} style={{ width: "100%" }}>
                 До лобі
               </Button>
+              <CopyLogButton events={play.events} style={{ width: "100%" }} />
               <Button
                 disabled={busy}
                 onClick={() => act(() => post("/api/game/pause", { on: !iAmPaused }))}

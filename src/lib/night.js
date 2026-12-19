@@ -197,7 +197,8 @@ export async function resolveNight(db, g) {
 
 // Ранок: убиті вибувають. Якщо загинув Бос — випадковий мафіозі стає новим Босом.
 // causes: [{ seat, by: ["mafia"|"maniac"|"vote"] }] — запам'ятовуємо, як загинув гравець.
-export async function applyDeaths(db, g, deaths, causes = []) {
+// opts.noSuccession: гра вже виграна — нового Боса/мера не призначаємо й не оголошуємо
+export async function applyDeaths(db, g, deaths, causes = [], opts = {}) {
   if (!deaths.length) return [];
   await db
     .update(gamePlayers)
@@ -216,7 +217,7 @@ export async function applyDeaths(db, g, deaths, causes = []) {
     .select({ role: gamePlayers.role, isMayor: gamePlayers.isMayor })
     .from(gamePlayers)
     .where(and(eq(gamePlayers.gameId, g.id), inArray(gamePlayers.seat, deaths)));
-  if (dead.some((d) => d.role === "boss")) {
+  if (!opts.noSuccession && dead.some((d) => d.role === "boss")) {
     const mafia = (await alivePlayers(db, g.id)).filter((p) => p.role === "mafia");
     if (mafia.length) {
       const pick = mafia[Math.floor(Math.random() * mafia.length)];
@@ -239,7 +240,7 @@ export async function applyDeaths(db, g, deaths, causes = []) {
       .update(gamePlayers)
       .set({ isMayor: false })
       .where(and(eq(gamePlayers.gameId, g.id), inArray(gamePlayers.seat, deaths)));
-    const alive = await alivePlayers(db, g.id);
+    const alive = opts.noSuccession ? [] : await alivePlayers(db, g.id);
     const civ = alive.filter((p) => p.role === "civilian");
     const rest = alive.filter((p) => ["doctor", "sheriff", "lawyer", "maniac"].includes(p.role));
     const pool = civ.length ? civ : rest;
