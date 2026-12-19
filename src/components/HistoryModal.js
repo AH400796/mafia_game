@@ -7,6 +7,7 @@ import { fetcher } from "@/lib/api";
 import { theme } from "@/lib/theme";
 import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
 import CopyLogButton from "./CopyLogButton";
+import { toneColor } from "@/lib/logTone";
 import { ROLE_NAMES, WINNER_TEXT, fmtSeat } from "@/lib/gameConfig";
 
 const List = styled.ul`
@@ -93,7 +94,7 @@ function Detail({ id, onBack, onClose }) {
       continue;
     }
     items.push(
-      <div key={e.id} className={e.private ? "priv" : ""}>
+      <div key={e.id} className={e.private ? "priv" : ""} style={{ color: toneColor(e.text) }}>
         {e.private && <i>[приватне повідомлення] </i>}
         {e.text}
       </div>

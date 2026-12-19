@@ -7,6 +7,7 @@ import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import CopyLogButton from "./CopyLogButton";
+import { toneColor } from "@/lib/logTone";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
 
 const Screen = styled.main`
@@ -1051,7 +1052,7 @@ export default function GameScreen({ game, onChanged }) {
     if (cur && (cur.period !== e.period || cur.day !== e.day)) pushHead(cur);
     cur = { period: e.period, day: e.day };
     logItems.push(
-      <div key={e.id}>
+      <div key={e.id} style={{ color: toneColor(e.text) }}>
         {e.private && <Private>лише для вас</Private>}
         {e.text}
       </div>
