@@ -1,0 +1,12 @@
+{
+  "voice": {
+    "languageCode": "uk-UA",
+    "name": "Charon",
+    "modelName": "gemini-3.1-flash-tts-preview"
+  },
+  "style": "The measured, calm voice of the narrator—the game host—giving instructions to the other players about what is about to happen.",
+  "phrases": [
+    { "id": "test_night", "text": "Настає ніч. Місто засинає." },
+    { "id": "test_morning", "text": "Місто прокидається. Настав ранок." }
+  ]
+}

@@ -8,7 +8,8 @@
     "start": "next start",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "voice": "node scripts/make-voice.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
