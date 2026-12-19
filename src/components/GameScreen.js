@@ -846,7 +846,7 @@ export default function GameScreen({ game, onChanged }) {
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
   const speaker =
-    (play.phase === "takefloor" || play.phase === "speech" || play.phase === "lastword") &&
+    ["takefloor", "speech", "lastword_pick", "lastword"].includes(play.phase) &&
     play.phaseData?.order
       ? play.phaseData.order[play.phaseData.idx]
       : null;
@@ -856,7 +856,7 @@ export default function GameScreen({ game, onChanged }) {
   const skippedSet = new Set(dayInfo?.skipped || []);
   // бюлетень на висунутих: від висування до кінця голосування
   const ballotSet = new Set(
-    ["takefloor", "speech", "discussion", "prep_vote", "voting"].includes(play.phase)
+    ["takefloor", "speech", "discussion", "prep_vote", "voting", "verdict"].includes(play.phase)
       ? play.voting?.nominees || nominees
       : []
   );
@@ -923,7 +923,7 @@ export default function GameScreen({ game, onChanged }) {
     setError("");
     try {
       await post("/api/game/day", { kind, targetSeat });
-      if (kind === "take_floor") playSound("floor");
+      if (kind === "take_floor" || kind === "take_last") playSound("floor");
       if (kind === "nominate") playSound(targetSeat == null ? "select" : "select");
     } catch (e) {
       reportError(e);
@@ -970,8 +970,11 @@ export default function GameScreen({ game, onChanged }) {
       else if (play.phase === "prep_morning") playSound("rooster");
       else if (play.phase === "news") playSound("news");
       else if (play.phase === "voting") playSound("vote");
-      else if (play.phase === "lastword" && play.phaseData?.after === "vote") playSound("gallows");
-      else if (play.phase === "takefloor" && speaker === me?.seat) playSound("floor");
+      else if (play.phase === "verdict_result") {
+        const k = play.phaseData?.result?.kind;
+        if (k === "exec") playSound("gallows");
+        else if (k && k !== "no_nominees") playSound("protect");
+      } else if ((play.phase === "takefloor" || play.phase === "lastword_pick") && speaker === me?.seat) playSound("floor");
     }
     prevPhase.current = key;
     stopSound("tick");
@@ -1063,6 +1066,11 @@ export default function GameScreen({ game, onChanged }) {
     });
     return `Цієї ночі ${parts.join(", ")}`;
   }
+  function tallyLines() {
+    return (play.phaseData?.tally || []).map(
+      (t) => `За страту ${tag(t.seat)} — ${t.voters.length > 1 ? "голоси віддали" : "голос віддав"} ${t.voters.map(tag).join(", ")}`
+    );
+  }
   function eventScreen() {
     const who = speaker != null ? tag(speaker) : "";
     switch (play.phase) {
@@ -1072,11 +1080,31 @@ export default function GameScreen({ game, onChanged }) {
         return { head: "Приготуйтесь до ранку", main: "Місто прокидається" };
       case "news":
         return { head: "Час новин", main: newsText() };
-      case "lastword":
+      case "lastword_pick":
         return {
           head: play.phaseData?.after === "vote" ? "Останнє слово страченого" : "Останнє слово загиблих",
           main: `Останнє слово надається гравцю ${who}`,
         };
+      case "lastword":
+        return {
+          head: play.phaseData?.after === "vote" ? "Останнє слово страченого" : "Останнє слово загиблих",
+          main: `Говорить гравець ${who}`,
+        };
+      case "verdict":
+        return { head: "Вирок", main: "Голосування закінчено. Підрахунок голосів", lines: tallyLines() };
+      case "verdict_result": {
+        const r = play.phaseData?.result || {};
+        let main = "";
+        if (r.kind === "no_nominees") return { head: "Голосування", main: "Нікого не висунуто. Голосування не відбулось" };
+        if (r.kind === "exec")
+          main = r.viaMayor
+            ? `Рівність голосів. Але згідно голосу мера гравця ${tag(r.seat)} засуджено до шибениці`
+            : `Гравця ${tag(r.seat)} засуджено до шибениці`;
+        else if (r.kind === "saved") main = `Гравця ${tag(r.seat)} врятовано адвокатом`;
+        else if (r.kind === "tie") main = "Рівність голосів. Нікого не засуджено";
+        else main = "Ніхто не проголосував. Нікого не засуджено";
+        return { head: "Вирок", main, lines: tallyLines() };
+      }
       case "prep_talk":
         return { head: "Промови та обговорення", main: "Починаються промови" };
       case "takefloor":
@@ -1106,7 +1134,7 @@ export default function GameScreen({ game, onChanged }) {
     }
   }
   const actionMode =
-    !play.finished && (!!voting?.open || !!dayInfo?.canTake || !!dayInfo?.canEnd || (night?.kinds?.length > 0 && !!night?.open));
+    !play.finished && (!!voting?.open || !!dayInfo?.canTake || !!dayInfo?.canEnd || !!dayInfo?.canTakeLast || !!dayInfo?.canEndLast || (night?.kinds?.length > 0 && !!night?.open));
   const screen = eventScreen();
 
   // результат для мене: мафія / маніяк / мирні
@@ -1173,7 +1201,15 @@ export default function GameScreen({ game, onChanged }) {
           if (!out && ballotSet.has(p.seat)) {
             top.push({ src: "/status/ballot.png", bg: C_YELLOW, border: C_DARK, title: "Висунутий на голосування" });
           }
-          if (speaker === p.seat && (play.phase === "speech" || play.phase === "lastword")) {
+          const lastQ = play.phase === "lastword_pick" || play.phase === "lastword";
+          if (lastQ) {
+            if (speaker === p.seat && play.phase === "lastword")
+              top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
+            else if (spokeSet.has(p.seat))
+              top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
+            else if (skippedSet.has(p.seat))
+              top.push({ src: "/status/mic.png", bg: C_PINK, border: C_DARK, title: "Відмовився(лась) від слова" });
+          } else if (speaker === p.seat && play.phase === "speech") {
             top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
           } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
             top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
@@ -1337,10 +1373,27 @@ export default function GameScreen({ game, onChanged }) {
             <>
               <CardRow>
                 <ActionCard name="take_floor" icon="🎤" title="Взяти слово" armed disabled={busy} onClick={() => dayAction("take_floor")} />
+                <ActionCard name="refuse" icon="🚫" title="Відмовитись" disabled={busy} onClick={() => dayAction("refuse_floor")} />
               </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 Ваша черга. Натисніть, поки йде таймер, — інакше промову буде пропущено.
               </div>
+            </>
+          ) : dayInfo?.canTakeLast ? (
+            <>
+              <CardRow>
+                <ActionCard name="take_floor" icon="🎤" title="Взяти останнє слово" armed disabled={busy} onClick={() => dayAction("take_last")} />
+                <ActionCard name="refuse" icon="🚫" title="Відмовитись від останнього слова" disabled={busy} onClick={() => dayAction("refuse_last")} />
+              </CardRow>
+              <div style={{ color: theme.muted, fontSize: 13 }}>
+                Це ваше останнє слово. Не встигнете обрати — буде відмова.
+              </div>
+            </>
+          ) : dayInfo?.canEndLast ? (
+            <>
+              <CardRow>
+                <ActionCard name="end_speech" icon="⏹" title="Закінчити слово" disabled={busy} onClick={() => dayAction("end_speech")} />
+              </CardRow>
             </>
           ) : dayInfo?.canEnd ? (
             <>
@@ -1402,6 +1455,13 @@ export default function GameScreen({ game, onChanged }) {
                 <div className="main" key={screen.main}>
                   {screen.main}
                 </div>
+                {screen.lines?.length > 0 && (
+                  <div className="sub">
+                    {screen.lines.map((l) => (
+                      <div key={l}>{l}</div>
+                    ))}
+                  </div>
+                )}
                 {screen.sub !== undefined && (
                   <div className="sub">
                     <Typewriter text={screen.sub} />

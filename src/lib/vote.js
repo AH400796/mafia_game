@@ -41,9 +41,14 @@ export async function resolveVote(db, g) {
 
   const events = [];
   const total = vs.length;
+  // підрахунок для екрана «Вирок»: лише ті, за кого віддано голоси; більше голосів — вище
+  const tally = [...by.entries()]
+    .filter(([, arr]) => arr.length)
+    .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+    .map(([seat, voters]) => ({ seat, voters }));
   if (!total) {
     events.push("Ніхто не проголосував. Ніхто не страчений.");
-    return { executed: null, events };
+    return { executed: null, events, tally, kind: "none", seat: null };
   }
   const summary = [...by.entries()]
     .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
@@ -54,6 +59,7 @@ export async function resolveVote(db, g) {
   const max = Math.max(...[...by.values()].map((a) => a.length));
   const leaders = [...by.entries()].filter(([, a]) => a.length === max).map(([s]) => s).sort((a, b) => a - b);
   let candidate = null;
+  let viaMayor = false;
   if (leaders.length === 1) {
     candidate = leaders[0];
   } else {
@@ -63,10 +69,11 @@ export async function resolveVote(db, g) {
     const mt = mv ? seatOf.get(mv.targetId) : null;
     if (mt != null && leaders.includes(mt)) {
       candidate = mt;
+      viaMayor = true;
       events.push(`Рівність голосів між ${list}. Вирішальний голос мера віддано за ${tag(mt)}.`);
     } else {
       events.push(`Рівність голосів між ${list}. Ніхто не страчений.`);
-      return { executed: null, events };
+      return { executed: null, events, tally, kind: "tie", seat: null };
     }
   }
 
@@ -78,10 +85,10 @@ export async function resolveVote(db, g) {
     .where(and(eq(nightActions.gameId, g.id), eq(nightActions.night, g.day), eq(nightActions.kind, "protect")));
   if (prot && cand && prot.targetId === cand.userId) {
     events.push(`Гравця ${tag(candidate)} засуджено до шибениці, але його врятував адвокат. Ніхто не страчений.`);
-    return { executed: null, events, savedId: cand.userId };
+    return { executed: null, events, savedId: cand.userId, tally, kind: "saved", seat: candidate, viaMayor };
   }
   events.push(`Гравця ${tag(candidate)} засуджено до шибениці.`);
-  return { executed: candidate, events };
+  return { executed: candidate, events, tally, kind: "exec", seat: candidate, viaMayor };
 }
 
 // Гравець віддає (або знімає, якщо targetSeat = null) голос.

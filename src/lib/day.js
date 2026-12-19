@@ -2,6 +2,7 @@
 // Тут немає імпорту з engine.js (щоб не було циклу): після дії маршрут сам викликає advanceIfDue.
 import { and, eq } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, nominations, users } from "../db/schema";
+import { OFFLINE_AFTER_MS } from "./gameConfig";
 import { fmtSeat } from "./gameConfig";
 
 const seatTag = (n) => `№${fmtSeat(n)}`;
@@ -21,8 +22,9 @@ async function loadCtx(db, userId) {
   return { g, players, me: players.find((p) => p.userId === userId) };
 }
 
+const SPEAKER_PHASES = ["takefloor", "speech", "lastword_pick", "lastword"];
 const speakerSeat = (g) =>
-  (g.phase === "takefloor" || g.phase === "speech") && g.phaseData?.order
+  SPEAKER_PHASES.includes(g.phase) && g.phaseData?.order
     ? g.phaseData.order[g.phaseData.idx]
     : null;
 
@@ -32,7 +34,9 @@ export async function submitDay(db, userId, kind, targetSeat) {
   if (!ctx) return { error: "Гра не йде", status: 404 };
   const { g, players, me } = ctx;
   if (g.pausedRemainingMs != null) return { error: "Гра на паузі", status: 409 };
-  if (!me || !me.alive || me.status !== "accepted") return { error: "Ви не в грі", status: 403 };
+  const lastPhase = g.phase === "lastword_pick" || g.phase === "lastword";
+  // останнє слово мають право брати й загиблі — решта дій лише для живих
+  if (!me || (!me.alive && !lastPhase) || me.status !== "accepted") return { error: "Ви не в грі", status: 403 };
   const speaker = speakerSeat(g);
   if (speaker == null || speaker !== me.seat) return { error: "Зараз не ваша черга", status: 409 };
   const now = new Date();
@@ -51,6 +55,46 @@ export async function submitDay(db, userId, kind, targetSeat) {
       .returning({ id: games.id });
     if (!done.length) return { error: "Час вийшов", status: 409 };
     await db.insert(gameEvents).values(ev(`Гравець ${seatTag(me.seat)} узяв слово.`));
+    return { ok: true };
+  }
+
+  if (kind === "refuse_floor") {
+    if (g.phase !== "takefloor") return { error: "Зараз не можна відмовитись", status: 409 };
+    await db
+      .update(games)
+      .set({ phaseEndsAt: now })
+      .where(and(eq(games.id, g.id), eq(games.phase, "takefloor"), eq(games.phaseEndsAt, g.phaseEndsAt)));
+    await db.insert(gameEvents).values(ev(`Гравець ${seatTag(me.seat)} відмовився від слова.`));
+    return { ok: true };
+  }
+
+  if (kind === "take_last") {
+    if (g.phase !== "lastword_pick") return { error: "Слово вже взято", status: 409 };
+    const done = await db
+      .update(games)
+      .set({ phase: "lastword", phaseEndsAt: new Date(now.getTime() + g.settings.timers.lastWord * 1000) })
+      .where(and(eq(games.id, g.id), eq(games.phase, "lastword_pick"), eq(games.phaseEndsAt, g.phaseEndsAt)))
+      .returning({ id: games.id });
+    if (!done.length) return { error: "Час вийшов", status: 409 };
+    await db.insert(gameEvents).values(ev(`Гравець ${seatTag(me.seat)} бере останнє слово.`));
+    return { ok: true };
+  }
+
+  if (kind === "refuse_last") {
+    if (g.phase !== "lastword_pick") return { error: "Зараз не можна відмовитись", status: 409 };
+    // час фази = зараз: перехід виконає advanceIfDue (запис «відмовився» додасть сам перехід)
+    await db
+      .update(games)
+      .set({ phaseEndsAt: now })
+      .where(and(eq(games.id, g.id), eq(games.phase, "lastword_pick"), eq(games.phaseEndsAt, g.phaseEndsAt)));
+    return { ok: true };
+  }
+
+  if (kind === "end_speech" && g.phase === "lastword") {
+    await db
+      .update(games)
+      .set({ phaseEndsAt: now })
+      .where(and(eq(games.id, g.id), eq(games.phase, "lastword"), eq(games.phaseEndsAt, g.phaseEndsAt)));
     return { ok: true };
   }
 
@@ -102,11 +146,15 @@ export async function getDayView(db, g, rows, userId) {
   const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
   const me = rows.find((r) => r.userId === userId);
   const speaker = speakerSeat(g);
-  const mine = me && me.alive && me.status === "accepted" && g.pausedRemainingMs == null && speaker === me.seat;
+  const lastPhase = g.phase === "lastword_pick" || g.phase === "lastword";
+  const mine = me && (me.alive || lastPhase) && me.status === "accepted" && g.pausedRemainingMs == null && speaker === me.seat;
   const myNom = noms.find((n) => n.nominatorId === userId);
   return {
     speaker,
     canTake: !!mine && g.phase === "takefloor",
+    canRefuse: !!mine && g.phase === "takefloor",
+    canTakeLast: !!mine && g.phase === "lastword_pick",
+    canEndLast: !!mine && g.phase === "lastword",
     canEnd: !!mine && g.phase === "speech",
     canNominate: !!mine && g.phase === "speech",
     // кого щойно висунув той, хто зараз говорить (це бачать усі)
@@ -122,20 +170,38 @@ export async function getDayView(db, g, rows, userId) {
   };
 }
 
-// Боти: беруть слово, висувають, іноді завершують промову раніше.
+// Боти й гравці без зв'язку: беруть слово або відмовляються, висувають, іноді завершують промову раніше.
 export async function botsDayAct(db, g) {
   if (g.pausedRemainingMs != null) return;
   const speaker = speakerSeat(g);
   if (speaker == null) return;
   const rows = await db
-    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status, isBot: users.isBot })
+    .select({
+      userId: gamePlayers.userId,
+      seat: gamePlayers.seat,
+      alive: gamePlayers.alive,
+      status: gamePlayers.status,
+      isBot: users.isBot,
+      lastSeenAt: users.lastSeenAt,
+    })
     .from(gamePlayers)
     .innerJoin(users, eq(users.id, gamePlayers.userId))
     .where(eq(gamePlayers.gameId, g.id));
-  const bot = rows.find((r) => r.seat === speaker && r.isBot);
-  if (!bot) return;
+  const who = rows.find((r) => r.seat === speaker);
+  if (!who) return;
+  const offline = !who.isBot && (!who.lastSeenAt || Date.now() - new Date(who.lastSeenAt).getTime() > OFFLINE_AFTER_MS);
+  if (!who.isBot && !offline) return;
+  const bot = who;
   if (g.phase === "takefloor") {
-    if (Math.random() < 0.5) await submitDay(db, bot.userId, "take_floor");
+    if (offline) await submitDay(db, bot.userId, "refuse_floor");
+    else if (Math.random() < 0.5) await submitDay(db, bot.userId, "take_floor");
+    else if (Math.random() < 0.3) await submitDay(db, bot.userId, "refuse_floor");
+  } else if (g.phase === "lastword_pick") {
+    if (offline) await submitDay(db, bot.userId, "refuse_last");
+    else if (Math.random() < 0.6) await submitDay(db, bot.userId, "take_last");
+    else await submitDay(db, bot.userId, "refuse_last");
+  } else if (g.phase === "lastword") {
+    if (Math.random() < 0.2) await submitDay(db, bot.userId, "end_speech");
   } else if (g.phase === "speech") {
     const alive = rows.filter((r) => r.alive && r.status === "accepted");
     if (Math.random() < 0.25) {

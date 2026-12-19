@@ -41,6 +41,11 @@ export function phaseSeconds(g) {
       return t.news;
     case "lastword":
       return t.lastWord;
+    case "lastword_pick":
+      return t.takeFloor;
+    case "verdict":
+    case "verdict_result":
+      return t.warning;
     case "takefloor":
       return t.takeFloor;
     case "speech":
@@ -83,6 +88,27 @@ function nextSpeaker(g, aliveSeats, t, outcome, ev) {
   }
   events.push(ev("Починається загальне обговорення.", "day"));
   return { phase: "discussion", day, data: { spoke, skipped }, seconds: t.discussion, events };
+}
+
+// Після останнього слова (чи відмови від нього): наступний із черги або кінець черги.
+function nextLastWord(g, t, outcome, ev) {
+  const { order, idx, after } = g.phaseData;
+  const day = g.day;
+  const spoke = [...(g.phaseData.spoke || [])];
+  const skipped = [...(g.phaseData.skipped || [])];
+  (outcome === "spoke" ? spoke : skipped).push(order[idx]);
+  const events = [];
+  if (outcome === "skipped") events.push(ev(`Гравець ${seatTag(order[idx])} відмовився від останнього слова.`, "day"));
+  const keep = { ...(after ? { after } : {}), ...(g.phaseData.end ? { end: g.phaseData.end } : {}) };
+  if (idx + 1 < order.length) {
+    events.push(ev(`Останнє слово надається гравцю ${seatTag(order[idx + 1])}.`, "day"));
+    return { phase: "lastword_pick", day, data: { order, idx: idx + 1, spoke, skipped, ...keep }, seconds: t.takeFloor, events };
+  }
+  if (after === "vote") {
+    events.push(ev("Місто засинає.", "night", day + 1));
+    return { phase: "prep_night", day: day + 1, data: null, seconds: t.warning, events };
+  }
+  return { phase: "prep_talk", day, data: null, seconds: t.warning, events };
 }
 
 // Наступна фаза після поточної. Повертає { phase, day, data, seconds, events }.
@@ -135,36 +161,52 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
       const deaths = g.phaseData?.deaths || [];
       if (deaths.length) {
         return {
-          phase: "lastword",
+          phase: "lastword_pick",
           day,
-          data: { order: deaths, idx: 0, ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
-          seconds: t.lastWord,
-          events: [ev(`Прощальне слово гравця ${seatTag(deaths[0])}.`, "day")],
+          data: { order: deaths, idx: 0, spoke: [], skipped: [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
+          seconds: t.takeFloor,
+          events: [ev(`Останнє слово надається гравцю ${seatTag(deaths[0])}.`, "day")],
         };
       }
       return { phase: "prep_talk", day, data: null, seconds: t.warning, events: [] };
     }
-    case "lastword": {
-      const { order, idx } = g.phaseData;
-      if (g.phaseData.after === "vote") {
+    // гравець не вирішив / відмовився від останнього слова або вже його сказав
+    case "lastword_pick":
+      return nextLastWord(g, t, "skipped", ev);
+    case "lastword":
+      return nextLastWord(g, t, "spoke", ev);
+    // голосування закінчилось: спершу підрахунок (вирок ще не оголошено)
+    case "voting": {
+      const vr = extra.voteResult;
+      return {
+        phase: "verdict",
+        day,
+        data: { tally: vr?.tally || [], vr: { executed: vr?.executed ?? null, savedId: vr?.savedId ?? null, kind: vr?.kind, seat: vr?.seat ?? null, viaMayor: !!vr?.viaMayor, events: vr?.events || [] } },
+        seconds: t.warning,
+        events: [ev("Голосування закінчено. Підрахунок голосів.", "day")],
+      };
+    }
+    // потім оголошення вироку (саме тоді запис у журнал і загибель страченого)
+    case "verdict":
+      return {
+        phase: "verdict_result",
+        day,
+        data: g.phaseData,
+        seconds: t.warning,
+        events: (g.phaseData?.vr?.events || []).map((x) => ev(x, "day")),
+      };
+    case "verdict_result": {
+      const ex = g.phaseData?.vr?.executed;
+      if (ex != null) {
         return {
-          phase: "prep_night",
-          day: day + 1,
-          data: null,
-          seconds: t.warning,
-          events: [ev("Місто засинає.", "night", day + 1)],
-        };
-      }
-      if (idx + 1 < order.length) {
-        return {
-          phase: "lastword",
+          phase: "lastword_pick",
           day,
-          data: { order, idx: idx + 1, ...(g.phaseData.end ? { end: g.phaseData.end } : {}) },
-          seconds: t.lastWord,
-          events: [ev(`Прощальне слово гравця ${seatTag(order[idx + 1])}.`, "day")],
+          data: { order: [ex], idx: 0, after: "vote", spoke: [], skipped: [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
+          seconds: t.takeFloor,
+          events: [ev(`Останнє слово надається гравцю ${seatTag(ex)}.`, "day")],
         };
       }
-      return { phase: "prep_talk", day, data: null, seconds: t.warning, events: [] };
+      return { phase: "prep_night", day: day + 1, data: null, seconds: t.warning, events: [ev("Місто засинає.", "night", day + 1)] };
     }
     case "prep_talk": {
       if (day === 1) {
@@ -210,11 +252,11 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
             events: [ev(`Кандидати на шибеницю: ${extra.nominees.map(seatTag).join(", ")}.`, "day")],
           }
         : {
-            phase: "prep_night",
-            day: day + 1,
-            data: null,
+            phase: "verdict_result",
+            day,
+            data: { tally: [], vr: { executed: null, savedId: null, kind: "no_nominees", seat: null, viaMayor: false, events: [] } },
             seconds: t.warning,
-            events: [ev("Кандидатур не висунуто. Голосування не відбудеться.", "day"), ev("Місто засинає.", "night", day + 1)],
+            events: [ev("Кандидатур не висунуто. Голосування не відбудеться.", "day")],
           };
     case "prep_vote":
       return {
@@ -224,27 +266,8 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
         seconds: t.voting,
         events: [ev("Починається голосування.", "day")],
       };
-    case "voting":
-    default: {
-      const vr = extra.voteResult;
-      const voteEvents = (vr?.events || []).map((x) => ev(x, "day"));
-      if (vr?.executed != null) {
-        return {
-          phase: "lastword",
-          day,
-          data: { order: [vr.executed], idx: 0, after: "vote" },
-          seconds: t.lastWord,
-          events: [...voteEvents, ev(`Прощальне слово гравця ${seatTag(vr.executed)}.`, "day")],
-        };
-      }
-      return {
-        phase: "prep_night",
-        day: day + 1,
-        data: null,
-        seconds: t.warning,
-        events: [...voteEvents, ev("Місто засинає.", "night", day + 1)],
-      };
-    }
+    default:
+      return { phase: "prep_night", day: day + 1, data: null, seconds: t.warning, events: [ev("Місто засинає.", "night", day + 1)] };
   }
 }
 
@@ -281,10 +304,10 @@ export async function advanceIfDue(db, gameId) {
     // умови перемоги: перевіряємо після загибелі (кінець ночі / шибениця); гра завершиться після прощальних слів
     let endW = null;
     if (g.phase === "prep_morning") endW = await winnerIfDead(db, gameId, g.phaseData?.deaths || []);
-    else if (g.phase === "voting" && extra.voteResult?.executed != null)
-      endW = await winnerIfDead(db, gameId, [extra.voteResult.executed]);
+    else if (g.phase === "verdict" && g.phaseData?.vr?.executed != null)
+      endW = await winnerIfDead(db, gameId, [g.phaseData.vr.executed]);
     if (endW) next.data = { ...(next.data || {}), end: endW };
-    if (g.phaseData?.end && next.phase !== "lastword") {
+    if (g.phaseData?.end && next.phase !== "lastword" && next.phase !== "lastword_pick") {
       next = { phase: "finished", day: g.day, data: null, seconds: 0, events: [] };
     }
     const endsAt = next.phase === "finished" ? null : new Date(g.phaseEndsAt.getTime() + next.seconds * 1000);
@@ -315,7 +338,8 @@ export async function advanceIfDue(db, gameId) {
           )
         );
     }
-    if (extra.voteResult?.savedId != null) {
+    const vr = g.phase === "verdict" ? g.phaseData?.vr : null;
+    if (vr?.savedId != null) {
       await db
         .update(nightActions)
         .set({ result: "ok" })
@@ -324,7 +348,7 @@ export async function advanceIfDue(db, gameId) {
             eq(nightActions.gameId, gameId),
             eq(nightActions.night, g.day),
             eq(nightActions.kind, "protect"),
-            eq(nightActions.targetId, extra.voteResult.savedId)
+            eq(nightActions.targetId, vr.savedId)
           )
         );
     }
@@ -337,10 +361,8 @@ export async function advanceIfDue(db, gameId) {
     let extraEvents = [];
     if (g.phase === "prep_morning") {
       extraEvents = await applyDeaths(db, g, g.phaseData?.deaths || [], g.phaseData?.causes || []);
-    } else if (g.phase === "voting" && extra.voteResult?.executed != null) {
-      extraEvents = await applyDeaths(db, g, [extra.voteResult.executed], [
-        { seat: extra.voteResult.executed, by: ["vote"] },
-      ]);
+    } else if (vr?.executed != null) {
+      extraEvents = await applyDeaths(db, g, [vr.executed], [{ seat: vr.executed, by: ["vote"] }]);
     }
     if (next.events.length) {
       await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));
@@ -463,7 +485,7 @@ export async function playerLeftGame(db, gameId, userId) {
     });
   }
   // якщо вийшов той, хто зараз говорить / має взяти слово — передаємо слово далі
-  if (p?.seat && g && (g.phase === "takefloor" || g.phase === "speech") && g.phaseData?.order?.[g.phaseData.idx] === p.seat) {
+  if (p?.seat && g && ["takefloor", "speech", "lastword_pick", "lastword"].includes(g.phase) && g.phaseData?.order?.[g.phaseData.idx] === p.seat) {
     await db.update(games).set({ phaseEndsAt: new Date() }).where(eq(games.id, gameId));
   }
   await resyncPause(db, gameId);
@@ -480,6 +502,11 @@ function publicPhaseData(g) {
   if (!d) return null;
   if (g.phase === "prep_morning") return null;
   const { end, ...rest } = d; // eslint-disable-line no-unused-vars
+  if (g.phase === "verdict") return { tally: d.tally || [] };
+  if (g.phase === "verdict_result") {
+    const r = d.vr || {};
+    return { tally: d.tally || [], result: { kind: r.kind, seat: r.seat ?? null, viaMayor: !!r.viaMayor } };
+  }
   return rest;
 }
 
