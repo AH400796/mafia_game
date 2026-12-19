@@ -541,7 +541,7 @@ const InfoCard = styled.div`
     padding-bottom: 12px;
     border-bottom: 2px dashed rgba(27, 27, 27, 0.45);
     font-weight: 600;
-    font-size: 20px;
+    font-size: 18px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     opacity: 0.85;
@@ -556,14 +556,14 @@ const InfoCard = styled.div`
   }
   .main {
     font-family: var(--font-playfair), serif;
-    font-weight: 800;
-    font-size: clamp(30px, 3.4vw, 54px);
+    font-weight: 700;
+    font-size: 30px;
     line-height: 1.2;
     animation: ${infoIn} 0.35s ease-out;
   }
   .sub {
     font-weight: 600;
-    font-size: 24px;
+    font-size: 20px;
     min-height: 32px;
   }
 `;
