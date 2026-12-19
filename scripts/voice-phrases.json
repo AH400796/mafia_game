@@ -4,7 +4,7 @@
     "name": "Charon",
     "modelName": "gemini-3.1-flash-tts-preview"
   },
-  "style": "Speak at a brisk, steady pace, noticeably faster than a calm storyteller. Deliver every line as a dry, matter-of-fact announcement, like a concise radio news bulletin or a referee stating facts. Flat, neutral emotion: no warmth, no excitement, no storytelling, no drawn-out vowels, no dramatic pauses. Short crisp sentences with a clearly falling intonation at the end of each sentence. Low, composed male voice.",
+  "style": "Read each line like an automated system announcement or a log entry being read aloud. Completely flat, monotone, emotionless delivery: no emphasis on any word, no expressive intonation, no warmth, no drama, no news-anchor energy, no storytelling. Neutral medium pace, steady and even. Plain statement of fact, low composed male voice. Each sentence ends with a simple neutral falling tone.",
   "phrases": [
     {
       "id": "test_night",
@@ -16,7 +16,7 @@
     },
     {
       "id": "test_news",
-      "text": "Цієї ночі мафія вбила гравця під номером сім."
+      "text": "Мафія вбила гравця номер сім."
     }
   ]
 }

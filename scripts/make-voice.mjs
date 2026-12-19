@@ -2,6 +2,7 @@
 // Запуск:  npm run voice               — озвучити фрази, яких ще немає у public/voice
 //          npm run voice -- test_night — лише вказані id
 //          npm run voice -- --force    — перезаписати наявні
+//          (у PowerShell надійніше:  node scripts/make-voice.mjs --force)
 //          npm run voice -- --dry      — лише показати запит, нічого не викликаючи
 //
 // Ключ береться з .env.local:  GOOGLE_TTS_API_KEY=...   (не комітити, не слати в чат)
@@ -26,8 +27,9 @@ for (const f of [".env.local", ".env"]) {
 }
 
 const args = process.argv.slice(2);
-const force = args.includes("--force");
-const dry = args.includes("--dry");
+// у PowerShell npm "з'їдає" --force, тому читаємо ще й змінну npm_config_force
+const force = args.includes("--force") || process.env.npm_config_force === "true";
+const dry = args.includes("--dry") || process.env.npm_config_dry === "true";
 const only = args.filter((a) => !a.startsWith("--"));
 
 const cfg = JSON.parse(fs.readFileSync(path.join(root, "scripts/voice-phrases.json"), "utf8"));
