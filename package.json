@@ -9,7 +9,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "voice": "node scripts/make-voice.mjs"
+    "voice": "node scripts/make-voice.mjs",
+    "voice:prep": "node scripts/prep-voice.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

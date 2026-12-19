@@ -7,6 +7,8 @@ import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import CopyLogButton from "./CopyLogButton";
+import { playVoice, stopVoice, preloadVoice } from "@/lib/voice";
+import { phaseClips, winClips, ALL_CLIPS } from "@/lib/voicePlan";
 import { toneColor } from "@/lib/logTone";
 import { Button, Overlay, Dialog, DialogTitle, Row, ErrorText } from "./ui";
 
@@ -965,10 +967,19 @@ export default function GameScreen({ game, onChanged }) {
   const perRow = n <= 10 ? n : Math.ceil(n / 2);
 
   // ---- звуки ----
+  useEffect(() => {
+    preloadVoice(ALL_CLIPS);
+    return () => stopVoice();
+  }, []);
   const prevPhase = useRef(null);
   const tickPlaying = useRef(false);
   useEffect(() => {
     const key = `${play.phase}:${play.day}:${play.phaseData ? play.phaseData.idx : ""}`;
+    // озвучка публічних подій (однакова для всіх); при оновленні сторінки посеред фази не повторюється
+    if (prevPhase.current === null ? play.phase === "prep_night" && play.day === 1 : prevPhase.current !== key) {
+      const clips = phaseClips({ phase: play.phase, day: play.day, data: play.phaseData, speaker });
+      if (clips) playVoice(clips);
+    }
     if (prevPhase.current === null) {
       if (play.phase === "prep_night" && play.day === 1) playSound("start");
     } else if (prevPhase.current !== key) {
@@ -1183,6 +1194,8 @@ export default function GameScreen({ game, onChanged }) {
   useEffect(() => {
     if (play.finished && !wasFinished.current) {
       playSound("victory");
+      const wc = winClips(play.winner);
+      if (wc) setTimeout(() => playVoice(wc), 1200);
       // тримаємо вікно, поки не перевернуться всі картки з ролями (старт 1,5 с + 0,8 с на картку + 0,7 с оберт) + 5 с після відкриття всіх ролей
       const ms = Math.max(FINALE_MIN_MS, 1500 + Math.max(0, flipOrder.size - 1) * 800 + 700 + 5000);
       setShowFinale(ms);

@@ -55,7 +55,7 @@ export function setMuted(m) {
 }
 
 let ctx = null;
-function audioCtx() {
+export function audioCtx() {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext;

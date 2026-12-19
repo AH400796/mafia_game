@@ -1,5 +1,6 @@
 // Рух гри: фази, таймери, пауза, журнал. Сервер сам перемикає фази, коли час вийшов
 // (перевірка відбувається при кожному запиті гравця).
+import { clipsSeconds, newsClips, verdictClips } from "./voicePlan";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, users } from "../db/schema";
 import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole, OFFLINE_AFTER_MS } from "./gameConfig";
@@ -25,6 +26,11 @@ export function speechOrder(day, aliveSeats, totalPlayers) {
   return [...sorted.slice(i), ...sorted.slice(0, i)];
 }
 
+// Мінімальна тривалість, щоб озвучка встигла прозвучати (довжина кліпів + запас).
+const voiceNeed = (clips, extra) => Math.ceil(clipsSeconds(clips) + extra);
+const newsSeconds = (t, d) => Math.max(t.news, voiceNeed(newsClips(d?.deaths, d?.causes, d?.saves), 2));
+const verdictSeconds = (t, d) => Math.max(t.warning, voiceNeed(verdictClips(d?.vr || {}), 1.5));
+
 // Тривалість фази в секундах (для смуги прогресу на клієнті).
 export function phaseSeconds(g) {
   const t = g.settings?.timers;
@@ -38,14 +44,15 @@ export function phaseSeconds(g) {
     case "night":
       return g.day === 1 ? t.firstNight : t.night;
     case "news":
-      return t.news;
+      return g.day >= 2 ? newsSeconds(t, g.phaseData) : t.news;
     case "lastword":
       return t.lastWord;
     case "lastword_pick":
       return t.takeFloor;
     case "verdict":
-    case "verdict_result":
       return t.warning;
+    case "verdict_result":
+      return verdictSeconds(t, g.phaseData);
     case "takefloor":
       return t.takeFloor;
     case "speech":
@@ -154,7 +161,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
         phase: "news",
         day,
         data: { deaths, causes: g.phaseData?.causes || [], saves: g.phaseData?.saves || [], ...(g.phaseData?.end ? { end: g.phaseData.end } : {}) },
-        seconds: t.news,
+        seconds: day >= 2 ? newsSeconds(t, { deaths, causes: g.phaseData?.causes, saves: g.phaseData?.saves }) : t.news,
         events: [
           ev("Настав ранок.", "day"),
           ...(day === 1
@@ -198,7 +205,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
         phase: "verdict_result",
         day,
         data: g.phaseData,
-        seconds: t.warning,
+        seconds: verdictSeconds(t, g.phaseData),
         events: (g.phaseData?.vr?.events || []).map((x) => ev(x, "day")),
       };
     case "verdict_result": {
@@ -261,7 +268,7 @@ export function computeNext(g, aliveSeats, totalPlayers, extra = {}) {
             phase: "verdict_result",
             day,
             data: { tally: [], vr: { executed: null, savedId: null, kind: "no_nominees", seat: null, viaMayor: false, events: [] } },
-            seconds: t.warning,
+            seconds: verdictSeconds(t, { vr: { kind: "no_nominees" } }),
             events: [ev("Кандидатур не висунуто. Голосування не відбудеться.", "day")],
           };
     case "prep_vote":
