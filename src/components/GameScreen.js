@@ -491,11 +491,22 @@ const NightScene = styled.div`
   }
 `;
 
+// Групи ролей для підсумку гри
+const ROLE_GROUPS = [
+  { label: "Мафія", keys: ["boss", "mafia"] },
+  { label: "Маніяк", keys: ["maniac"] },
+  { label: "Шериф", keys: ["sheriff"] },
+  { label: "Лікар", keys: ["doctor"] },
+  { label: "Адвокат", keys: ["lawyer"] },
+  { label: "Мер", keys: ["mayor"] },
+  { label: "Мирні", keys: ["civilian"] },
+];
+
 const RolesList = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 4px 24px;
-  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 18px;
   .dead {
     color: ${theme.muted};
   }
@@ -1280,15 +1291,24 @@ export default function GameScreen({ game, onChanged }) {
               <NewsHead>{WINNER_TEXT[play.winner] || "Гру завершено."}</NewsHead>
               <div style={{ fontSize: 18 }}>{myResult}</div>
               <RolesList>
-                {[...play.players]
-                  .sort((x, y) => x.seat - y.seat)
-                  .map((p) => (
-                    <div key={p.seat} className={p.alive ? "" : "dead"}>
-                      №{fmtSeat(p.seat)} · {p.name} — <b>{ROLE_NAMES[p.role]}</b>
-                      {p.promotedBoss ? " (згодом Бос)" : ""}
-                      {p.left ? " (вийшов)" : p.alive ? "" : " ✕"}
+                <div style={{ color: theme.muted }}>Ролі:</div>
+                {ROLE_GROUPS.map((g) => {
+                  const list = play.players
+                    .filter((p) => g.keys.includes(p.role))
+                    .sort((x, y) => x.seat - y.seat);
+                  if (!list.length) return null;
+                  return (
+                    <div key={g.label}>
+                      <b>{g.label}</b> — {list.length > 1 ? "номери" : "номер"}{" "}
+                      {list.map((p, i) => (
+                        <span key={p.seat}>
+                          {i ? ", " : ""}№{fmtSeat(p.seat)}
+                          {p.role === "boss" ? " (Бос)" : ""}
+                        </span>
+                      ))}
                     </div>
-                  ))}
+                  );
+                })}
               </RolesList>
             </>
           ) : voting?.open ? (
