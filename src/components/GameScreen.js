@@ -845,7 +845,8 @@ export default function GameScreen({ game, onChanged }) {
 
   const left = useCountdown(play, onChanged);
   const info0 = PHASE_INFO[play.phase] || { title: "", period: "day" };
-  const info = info0;
+  // у першу ніч рольових дій немає
+  const info = play.phase === "night" && play.day === 1 ? { ...info0, sub: "Місто спить." } : info0;
   const total = (play.phaseSeconds || 0) * 1000;
   const pct = total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0;
 
@@ -1005,7 +1006,7 @@ export default function GameScreen({ game, onChanged }) {
   useEffect(() => () => stopSound("tick"), []);
 
   // Фонова музика: грає лише під час ночі
-  const musicOn = !play.finished && play.phase === "night";
+  const musicOn = !play.finished && !play.paused && play.phase === "night";
   useEffect(() => {
     setMusicOn(musicOn);
   }, [musicOn]);
