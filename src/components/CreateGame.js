@@ -18,6 +18,57 @@ import TimersModal from "./TimersModal";
 
 const YELLOW = "#f2c94c";
 
+const Tip = styled.span`
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  border: 1px solid ${theme.muted};
+  border-radius: 50%;
+  color: ${theme.muted};
+  font: italic 700 11px Georgia, serif;
+  cursor: help;
+  vertical-align: middle;
+  .pop {
+    display: none;
+    position: absolute;
+    right: -4px;
+    bottom: 24px;
+    width: 250px;
+    padding: 10px 12px;
+    border: 1px solid ${theme.border || "#3a3f55"};
+    border-radius: 8px;
+    background: #1b1e2c;
+    color: ${theme.text};
+    font: 400 12.5px/1.4 inherit;
+    font-style: normal;
+    text-align: left;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    z-index: 20;
+  }
+  &:hover .pop,
+  &:focus .pop {
+    display: block;
+  }
+`;
+
+function Option({ checked, onChange, label, tip }) {
+  return (
+    <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, cursor: "pointer" }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {label}
+        <Tip tabIndex={0} aria-label={tip} onClick={(e) => e.preventDefault()}>
+          i<span className="pop">{tip}</span>
+        </Tip>
+      </span>
+    </label>
+  );
+}
+
 const Page = styled.div`
   max-width: 1232px;
   margin: 0 auto;
@@ -305,16 +356,6 @@ export default function CreateGame({ game, onChanged }) {
             <span style={{ color:"#2b96c0" }}>+ у грі</span>     
             <span style={{ color: theme.red }}>✕ відмовився (можливе повторне запрошення)</span>                       
           </Legend>
-          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, cursor: "pointer" }}>
-            <input type="checkbox" checked={announceHeal} onChange={(e) => setAnnounceHeal(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>
-              Оголошувати порятунок лікарем
-              <div style={{ color: theme.muted, fontSize: 12 }}>
-                Увімкнено: у ранкових новинах усі чують, що лікар урятував гравця (від мафії чи маніяка). Вимкнено (за
-                замовчуванням): про порятунок знають лише лікар, мафія й маніяк.
-              </div>
-            </span>
-          </label>
           <Button $primary disabled={busy || pickedIds.length === 0} onClick={invite}>
             Запросити гравців ({pickedIds.length})
           </Button>
@@ -388,16 +429,18 @@ export default function CreateGame({ game, onChanged }) {
           <div style={{ color: rolesOk ? theme.muted : theme.red, fontSize: 14 }}>
             Ролей {total} з {n} учасників
           </div>
-          <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, cursor: "pointer" }}>
-            <input type="checkbox" checked={openVoting} onChange={(e) => setOpenVoting(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>
-              Відкрите голосування
-              <div style={{ color: theme.muted, fontSize: 12 }}>
-                Увімкнено: лічильники голосів на іконках бачать усі. Вимкнено (за замовчуванням): до кінця голосування їх
-                бачить лише мафія, решта дізнається підсумок після голосування.
-              </div>
-            </span>
-          </label>
+          <Option
+            checked={openVoting}
+            onChange={setOpenVoting}
+            label="Відкрите голосування"
+            tip="Увімкнено: лічильники голосів на іконках бачать усі. Вимкнено (за замовчуванням): до кінця голосування їх бачить лише мафія, решта дізнається підсумок після голосування."
+          />
+          <Option
+            checked={announceHeal}
+            onChange={setAnnounceHeal}
+            label="Оголошувати порятунок лікарем"
+            tip="Увімкнено: у ранкових новинах усі чують, що лікар урятував гравця (від мафії чи маніяка). Вимкнено (за замовчуванням): про порятунок знають лише лікар, мафія й маніяк."
+          />
           <Button
             disabled={n < MIN_PLAYERS}
             onClick={() => setRoles({ ...emptyRoles(), ...balancedRoles(n) })}

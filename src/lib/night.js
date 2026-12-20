@@ -166,6 +166,13 @@ export async function resolveNight(db, g) {
     const t = bySeatId.get(bossCheck.targetId);
     if (t) {
       const text = `Бос мафії перевірив гравця ${tag(t.seat)}: ${t.role === "sheriff" ? "шериф" : "не шериф"}.`;
+      // шерифа знайдено — подальші перевірки Боса безглузді: кнопка більше не з'являється
+      if (t.role === "sheriff") {
+        await db
+          .update(gamePlayers)
+          .set({ canCheck: false })
+          .where(and(eq(gamePlayers.gameId, g.id), eq(gamePlayers.userId, bossCheck.actorId)));
+      }
       for (const p of players.filter((x) => isMafiaRole(x.role))) {
         privateEvents.push({ toUserId: p.userId, text });
       }
