@@ -2,13 +2,14 @@
 // Лише публічні події — однакові для всіх, жодних приватних повідомлень.
 import manifest from "../../public/voice/manifest.json";
 
-const num = (seat) => `n${String(seat).padStart(2, "0")}`;
+// кліпи з номером гравця записані цілими фразами: <фраза>_nNN
+const withSeat = (base, seat) => `${base}_n${String(seat).padStart(2, "0")}`;
 
 // Ранкові новини: «Час новин» + сюжет ночі
 export function newsClips(deaths = [], causes = [], saves = []) {
   const clips = ["news_time"];
   if (!deaths.length) {
-    if (saves.length) clips.push("news_saved_by_doctor", num(saves[0].seat));
+    if (saves.length) clips.push(withSeat("news_nothing", saves[0].seat)); // «нічого не трапилось завдяки лікарю, який врятував гравця…»
     else clips.push("news_nothing");
     return clips;
   }
@@ -25,15 +26,15 @@ export function newsClips(deaths = [], causes = [], saves = []) {
     if (byMafia.length && save.by === "maniac") parts.push(["news_mafia_and_doctors_save_from_maniac", save.seat]);
     else if (byManiac.length && save.by === "mafia") parts.push(["news_maniac_and_doctors_save_from_mafia", save.seat]);
   }
-  for (const [name, seat] of parts) clips.push(name, num(seat));
+  for (const [name, seat] of parts) clips.push(withSeat(name, seat));
   return clips;
 }
 
 // Вирок
 export function verdictClips({ kind, seat, viaMayor } = {}) {
   if (kind === "no_nominees") return ["vote_none"];
-  if (kind === "exec") return [viaMayor ? "verdict_tie_mayor" : "verdict_hanged", num(seat)];
-  if (kind === "saved") return ["verdict_saved", num(seat)];
+  if (kind === "exec") return [withSeat(viaMayor ? "verdict_tie_mayor" : "verdict_hanged", seat)];
+  if (kind === "saved") return [withSeat("verdict_saved", seat)];
   if (kind === "tie") return ["verdict_tie"];
   return ["verdict_nobody_voted"];
 }
@@ -52,9 +53,9 @@ export function phaseClips({ phase, day, data, speaker }) {
     case "discussion":
       return ["discussion"];
     case "takefloor":
-      return speaker != null ? ["floor", num(speaker)] : null;
+      return speaker != null ? [withSeat("floor", speaker)] : null;
     case "lastword_pick":
-      return speaker != null ? ["lastword", num(speaker)] : null;
+      return speaker != null ? [withSeat("lastword", speaker)] : null;
     case "prep_vote":
       return ["vote_prepare"];
     case "verdict":
@@ -72,4 +73,5 @@ export function clipsSeconds(clips) {
   return clips.reduce((s, c) => s + (manifest[c] || 0), 0) + GAP * (clips.length - 1);
 }
 export const hasClip = (name) => name in manifest;
-export const ALL_CLIPS = Object.keys(manifest);
+// наперед вантажимо лише фіксовані кліпи; кліпи з номерами (_nNN) — на вимогу, щоб не тримати ~100 МБ декодованого звуку
+export const ALL_CLIPS = Object.keys(manifest).filter((n) => !/_n\d\d$/.test(n));

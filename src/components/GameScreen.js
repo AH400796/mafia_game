@@ -983,9 +983,7 @@ export default function GameScreen({ game, onChanged }) {
     if (prevPhase.current === null) {
       if (play.phase === "prep_night" && play.day === 1) playSound("start");
     } else if (prevPhase.current !== key) {
-      if (play.phase === "prep_night") playSound("owl");
-      else if (play.phase === "prep_morning") playSound("rooster");
-      else if (play.phase === "news") playSound("news");
+      if (play.phase === "news") playSound("news");
       else if (play.phase === "voting") playSound("vote");
       else if (play.phase === "verdict_result") {
         const k = play.phaseData?.result?.kind;
