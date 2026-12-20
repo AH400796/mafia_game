@@ -1,7 +1,7 @@
 Сюди кладуть звукові файли (mp3, до 3–4 с, до 150 КБ). Якщо файлу немає — грає синтезований сигнал.
 
 Для всіх: owl, rooster, news, floor, vote, tick, invite, start, gallows, win, lose
-Лише для себе (дії ролей): select, shot, knife, check, heal, protect
+Лише для себе (дії ролей): select, shot, knife, check, heal, protect, nominate (висування кандидатури)
 
 Назва файлу = назва звуку + .mp3 (наприклад, owl.mp3).
 Якщо ліцензія вимагає вказати автора — запишіть його нижче.

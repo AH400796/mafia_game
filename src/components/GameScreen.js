@@ -932,7 +932,7 @@ export default function GameScreen({ game, onChanged }) {
     try {
       await post("/api/game/day", { kind, targetSeat });
       if (kind === "take_floor" || kind === "take_last") playSound("floor");
-      if (kind === "nominate") playSound(targetSeat == null ? "select" : "select");
+      if (kind === "nominate") playSound(targetSeat == null ? "select" : "nominate");
     } catch (e) {
       reportError(e);
     }
