@@ -22,6 +22,7 @@ async function loadCtx(db, userId) {
   return { g, players, me: players.find((p) => p.userId === userId) };
 }
 
+const BOT_THINK_MS = 4000;
 const SPEAKER_PHASES = ["takefloor", "speech", "lastword_pick", "lastword"];
 const speakerSeat = (g) =>
   SPEAKER_PHASES.includes(g.phase) && g.phaseData?.order
@@ -175,6 +176,10 @@ export async function botsDayAct(db, g) {
   if (g.pausedRemainingMs != null) return;
   const speaker = speakerSeat(g);
   if (speaker == null) return;
+  // боти «думають»: діють не раніше ніж через ~4 с після початку фази, щоб озвучка й екран подій встигли прозвучати
+  const tm = g.settings?.timers;
+  const total = { takefloor: tm?.takeFloor, lastword_pick: tm?.takeFloor, speech: tm?.speech, lastword: tm?.lastWord }[g.phase];
+  if (total && g.phaseEndsAt && Date.now() - (new Date(g.phaseEndsAt).getTime() - total * 1000) < BOT_THINK_MS) return;
   const rows = await db
     .select({
       userId: gamePlayers.userId,
