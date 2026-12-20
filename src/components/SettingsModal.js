@@ -49,9 +49,9 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
   const [next, setNext] = useState("");
   const [next2, setNext2] = useState("");
   const [passMsg, setPassMsg] = useState(null);
-  const [vol, setVol] = useState(60);
-  const [mvol, setMvol] = useState(35);
-  const [vvol, setVvol] = useState(80);
+  const [vol, setVol] = useState(35);
+  const [mvol, setMvol] = useState(30);
+  const [vvol, setVvol] = useState(30);
   const [muted, setMutedState] = useState(false);
   const [busy, setBusy] = useState(false);
 

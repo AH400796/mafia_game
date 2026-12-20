@@ -21,26 +21,26 @@ function write(key, value) {
 }
 
 export function getVolume() {
-  if (typeof window === "undefined") return 0.6;
-  const v = parseFloat(read(KEY_VOL, "0.6"));
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.6;
+  if (typeof window === "undefined") return 0.35;
+  const v = parseFloat(read(KEY_VOL, "0.35"));
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.35;
 }
 export function setVolume(v) {
   write(KEY_VOL, Math.min(1, Math.max(0, v)));
 }
 export function getMusicVolume() {
-  if (typeof window === "undefined") return 0.35;
-  const v = parseFloat(read(KEY_MUSIC, "0.35"));
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.35;
+  if (typeof window === "undefined") return 0.3;
+  const v = parseFloat(read(KEY_MUSIC, "0.3"));
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
 }
 export function setMusicVolume(v) {
   write(KEY_MUSIC, Math.min(1, Math.max(0, v)));
   musicApply();
 }
 export function getVoiceVolume() {
-  if (typeof window === "undefined") return 0.8;
-  const v = parseFloat(read(KEY_VOICE, "0.8"));
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8;
+  if (typeof window === "undefined") return 0.3;
+  const v = parseFloat(read(KEY_VOICE, "0.3"));
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.3;
 }
 export function setVoiceVolume(v) {
   write(KEY_VOICE, Math.min(1, Math.max(0, v)));
