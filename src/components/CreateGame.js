@@ -29,7 +29,7 @@ const Tip = styled.span`
   border: 1px solid ${theme.muted};
   border-radius: 50%;
   color: ${theme.muted};
-  font: italic 700 11px Georgia, serif;
+  font: italic 400 12px Georgia, serif;
   cursor: help;
   vertical-align: middle;
   .pop {
@@ -42,8 +42,8 @@ const Tip = styled.span`
     border: 1px solid ${theme.border || "#3a3f55"};
     border-radius: 8px;
     background: #1b1e2c;
-    color: ${theme.text};
-    font: 400 12.5px/1.4 inherit;
+    color: ${theme.muted};
+    font: 400 12.5px/1.4 var(--font-inter);
     font-style: normal;
     text-align: left;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
