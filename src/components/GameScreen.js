@@ -989,7 +989,7 @@ export default function GameScreen({ game, onChanged }) {
         const k = play.phaseData?.result?.kind;
         if (k === "exec") playSound("gallows");
         else if (k && k !== "no_nominees") playSound("protect");
-      } else if ((play.phase === "takefloor" || play.phase === "lastword_pick") && speaker === me?.seat) playSound("floor");
+      }
     }
     prevPhase.current = key;
     stopSound("tick");
