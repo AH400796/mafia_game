@@ -140,6 +140,9 @@ async function hasFile(name) {
   return fileExists.get(name);
 }
 
+// Індивідуальне вирівнювання гучності окремих файлів (множник до загальної гучності ефектів)
+const TRIM = { vote: 0.67 };
+
 const playing = new Map(); // ім'я -> Audio, що зараз грає
 
 // offset (с) — почати не з початку (потрібно після паузи).
@@ -150,7 +153,7 @@ export async function play(name, { offset = 0 } = {}) {
   try {
     if (await hasFile(name)) {
       const a = new Audio(`/sounds/${name}.mp3`);
-      a.volume = volume;
+      a.volume = Math.min(1, volume * (TRIM[name] ?? 1));
       if (offset > 0) a.currentTime = offset;
       playing.set(name, a);
       await a.play();

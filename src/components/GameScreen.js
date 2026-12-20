@@ -932,7 +932,7 @@ export default function GameScreen({ game, onChanged }) {
     try {
       await post("/api/game/day", { kind, targetSeat });
       if (kind === "take_floor" || kind === "take_last") playSound("floor");
-      if (kind === "nominate") playSound(targetSeat == null ? "select" : "nominate");
+      if (kind === "nominate" && targetSeat != null) playSound("nominate"); // скасування — тиша
     } catch (e) {
       reportError(e);
     }
@@ -954,7 +954,7 @@ export default function GameScreen({ game, onChanged }) {
     setError("");
     try {
       await post("/api/game/action", { kind, targetSeat: same ? null : p.seat });
-      playSound(same ? "select" : SOUND_FOR_KIND[kind] || "select");
+      if (!same) playSound(SOUND_FOR_KIND[kind] || "select"); // скасування вибору — тиша
       setArmed(null);
     } catch (e) {
       reportError(e);
