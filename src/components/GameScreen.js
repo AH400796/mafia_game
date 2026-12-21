@@ -820,7 +820,7 @@ const SOUND_FOR_KIND = {
   check: "check",
   boss_check: "check",
   heal: "heal",
-  protect: "protect",
+  protect: "advocate", // кнопка Адвоката (protect.mp3 лишається для вироку)
   mark: "select",
 };
 
@@ -984,6 +984,7 @@ export default function GameScreen({ game, onChanged }) {
       if (play.phase === "prep_night" && play.day === 1) playSound("start");
     } else if (prevPhase.current !== key) {
       if (play.phase === "news") playSound("news");
+      else if (play.phase === "speech" && speaker === 7) playSound("james_bond"); // відсилка: промова гравця 007
       else if (play.phase === "voting") playSound("vote");
       else if (play.phase === "verdict_result") {
         const k = play.phaseData?.result?.kind;
