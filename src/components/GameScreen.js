@@ -147,7 +147,7 @@ const KIND_ICON = {
   boss_check: "/actions/boss_check.png",
   protect: "/actions/protect.png",
 };
-const KIND_BORDER = { shot: C_RED, knife: C_RED, heal: "#2e9e5b", check: "#4a7bd6", boss_check: "#4a7bd6", protect: "#4a7bd6" };
+const KIND_BORDER = { shot: C_RED, knife: C_RED, heal: "#2e9e5b", check: "#4a7bd6", boss_check: "#4a7bd6", protect: "#2e9e5b" };
 const DEATH_ICON = { mafia: "/actions/shot.png", maniac: "/actions/knife.png", vote: "/status/noose.png" };
 const DEATH_TITLE = { mafia: "Убитий мафією", maniac: "Зарізаний маніяком", vote: "Повішений за вироком міста" };
 const MARK_DONE = { heal: "Лікування", check: "Перевірка", boss_check: "Перевірка Боса", protect: "Захист", shot: "Постріл", knife: "Удар" };
