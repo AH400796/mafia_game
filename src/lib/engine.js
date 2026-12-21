@@ -20,7 +20,7 @@ export const firstDayDiscussion = (t) => t.firstDayDiscussion ?? Math.round(t.di
 export function speechOrder(day, aliveSeats, totalPlayers) {
   const sorted = [...aliveSeats].sort((a, b) => a - b);
   if (!sorted.length) return [];
-  const start = ((day - 1) % totalPlayers) + 1;
+  const start = (Math.max(0, day - 2) % totalPlayers) + 1; // перші промови (день 2) починає №1, далі зсув на одного щодня
   const idx = sorted.findIndex((s) => s >= start);
   const i = idx === -1 ? 0 : idx;
   return [...sorted.slice(i), ...sorted.slice(0, i)];
