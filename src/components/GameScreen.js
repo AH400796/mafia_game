@@ -930,7 +930,8 @@ export default function GameScreen({ game, onChanged }) {
     if (!arr.includes(kind)) arr.push(kind);
   };
   if (night) {
-    for (const [kind, seat] of Object.entries(night.mine || {})) addMark(seat, kind);
+    // лікування/захист показуються постійним зеленим статусом (marks), тож тут їх не дублюємо
+    for (const [kind, seat] of Object.entries(night.mine || {})) if (kind !== "heal" && kind !== "protect") addMark(seat, kind);
     for (const t of night.team || []) addMark(t.targetSeat, t.kind);
   }
 

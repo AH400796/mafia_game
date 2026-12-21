@@ -22,6 +22,12 @@ export async function getMarks(db, g, rows, userId) {
     if (!mine && !team) continue;
     // ніч розв'язана: раніші ночі, або поточна, коли вона вже минула
     const resolved = a.night < g.day || (a.night === g.day && g.phase !== "prep_night" && g.phase !== "night");
+    // лікар/адвокат одразу бачать свого «клієнта» (ще до результату) — вибір показуємо як вдалий, поки не розв'язано
+    if (mine && (a.kind === "heal" || a.kind === "protect") && a.result == null && (!resolved || (a.kind === "protect" && g.day === a.night))) {
+      const seat = seatOf.get(a.targetId);
+      if (seat != null) best.set(`${seat}:${a.kind}`, true);
+      continue;
+    }
     if (!resolved) continue;
     // захист адвоката розв'язується на голосуванні; якщо результату нема, а день минув — не врятував
     let result = a.result;
