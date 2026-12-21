@@ -1467,7 +1467,6 @@ export default function GameScreen({ game, onChanged }) {
           ) : dayInfo?.canEnd ? (
             <>
               <CardRow>
-                <ActionCard name="end_speech" icon="⏹" title="Закінчити промову" disabled={busy} onClick={() => dayAction("end_speech")} />
                 <ActionCard
                   name="nominate"
                   icon="🚩"
@@ -1477,6 +1476,7 @@ export default function GameScreen({ game, onChanged }) {
                   disabled={busy}
                   onClick={() => setArmed(armed === "nominate" ? null : "nominate")}
                 />
+                <ActionCard name="end_speech" icon="⏹" title="Закінчити промову" disabled={busy} onClick={() => dayAction("end_speech")} />
               </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 {armed === "nominate"
