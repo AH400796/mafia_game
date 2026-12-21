@@ -52,6 +52,10 @@ const Icon = styled.div`
   border: 2px solid ${(p) => (p.$blood ? "#d12a31" : p.$me ? theme.accent : p.$mate ? "#c0544f" : "transparent")};
   box-shadow: ${(p) => (p.$blood ? "0 0 18px 2px rgba(190, 20, 28, 0.75)" : "none")};
   transition: transform 0.12s ease-out, background 0.25s, box-shadow 0.25s, border-color 0.25s;
+  [data-portrait] {
+    transition: background 0.25s;
+    ${(p) => (p.$blood ? "background: #a3161d !important;" : "")}
+  }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
@@ -346,7 +350,7 @@ const PortraitCard = styled.div`
 function RolePortrait({ role, dead }) {
   const has = useHasPortrait(role);
   return (
-    <PortraitCard $dead={dead}>
+    <PortraitCard $dead={dead} data-portrait>
       {has ? <img src={`/roles/${role}.png`} alt={ROLE_NAMES[role]} /> : <span>{ROLE_NAMES[role]}</span>}
     </PortraitCard>
   );
