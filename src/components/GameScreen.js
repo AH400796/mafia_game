@@ -48,9 +48,10 @@ const Icon = styled.div`
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: ${(p) => (p.$me ? "#241d0e" : "transparent")};
-  border: 2px solid ${(p) => (p.$me ? theme.accent : p.$mate ? "#c0544f" : "transparent")};
-  transition: transform 0.12s ease-out;
+  background: ${(p) => (p.$blood ? "radial-gradient(circle at 50% 60%, #9c1218 0%, #4d070b 100%)" : p.$me ? "#241d0e" : "transparent")};
+  border: 2px solid ${(p) => (p.$blood ? "#d12a31" : p.$me ? theme.accent : p.$mate ? "#c0544f" : "transparent")};
+  box-shadow: ${(p) => (p.$blood ? "0 0 18px 2px rgba(190, 20, 28, 0.75)" : "none")};
+  transition: transform 0.12s ease-out, background 0.25s, box-shadow 0.25s, border-color 0.25s;
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
@@ -175,6 +176,7 @@ const Circle = styled.span`
   font-weight: 800;
   font-size: ${(p) => (p.$compact ? 18 : 24)}px;
   color: #231f20;
+  ${(p) => (p.$hover ? "pointer-events: auto; cursor: help;" : "")}
   img {
     width: 62%;
     height: 62%;
@@ -183,9 +185,18 @@ const Circle = styled.span`
   }
 `;
 
-function StatusCircle({ s, compact }) {
+function StatusCircle({ s, compact, onHover }) {
   return (
-    <Circle $bg={s.bg} $border={s.border} $gray={s.gray} $compact={compact} title={s.title}>
+    <Circle
+      $bg={s.bg}
+      $border={s.border}
+      $gray={s.gray}
+      $compact={compact}
+      title={s.title}
+      $hover={!!s.voters}
+      onMouseEnter={s.voters ? () => onHover(s.voters) : undefined}
+      onMouseLeave={s.voters ? () => onHover(null) : undefined}
+    >
       <img src={s.src} alt="" />
     </Circle>
   );
@@ -206,7 +217,31 @@ function Silhouette({ fill, stroke }) {
 // Вміст іконки гравця: силует / портрет ролі (свій і товаришів по мафії) / перевертання після гри
 function PlayerFace({ p, known, finished, revealed, flipIndex, fill, stroke }) {
   const has = useHasPortrait(p.role);
+  const hasSeen = useHasPortrait(p.seenRole);
   const sil = <Silhouette fill={fill} stroke={stroke} />;
+  // карта відкрита після моєї успішної перевірки: лишається відкритою до кінця гри;
+  // наприкінці перевертається лише якщо справжня роль інша (Бос, якого шериф бачив як мафію)
+  if (!known && p.seenRole) {
+    const seenFace = hasSeen ? (
+      <RolePortrait role={p.seenRole} dead={!p.alive} />
+    ) : (
+      <>
+        {sil}
+        <RoleTag>{ROLE_NAMES[p.seenRole]}</RoleTag>
+      </>
+    );
+    if (finished && p.role && p.role !== p.seenRole) {
+      return (
+        <FlipCard $flipped={revealed} $delay={flipIndex * 0.8}>
+          <div className="face front">{seenFace}</div>
+          <div className="face back">
+            <RolePortrait role={p.role} dead={!p.alive} />
+          </div>
+        </FlipCard>
+      );
+    }
+    return seenFace;
+  }
   if (known && p.role) {
     if (has) return <RolePortrait role={p.role} dead={!p.alive} />;
     return (
@@ -1176,6 +1211,7 @@ export default function GameScreen({ game, onChanged }) {
         ? "Ви перемогли!"
         : "Ви програли.";
   // розкриття карт: після кінця гри іконки по черзі перевертаються з №1 до останнього
+  const [bloodSeats, setBloodSeats] = useState(null); // ховер на петлі: хто голосував проти повішеного
   const [revealed, setRevealed] = useState(!!play.finished);
   useEffect(() => {
     if (!play.finished || revealed) return;
@@ -1184,7 +1220,7 @@ export default function GameScreen({ game, onChanged }) {
   }, [play.finished, revealed]);
   const flipOrder = new Map(
     [...play.players]
-      .filter((x) => !(x.isMe || (isMafiaRole(me?.role) && isMafiaRole(x.role))))
+      .filter((x) => !(x.isMe || (isMafiaRole(me?.role) && isMafiaRole(x.role)) || (x.seenRole && x.seenRole === x.role)))
       .sort((a, b) => a.seat - b.seat)
       .map((x, i) => [x.seat, i])
   );
@@ -1249,7 +1285,8 @@ export default function GameScreen({ game, onChanged }) {
             src: DEATH_ICON[c],
             bg: C_YELLOW,
             border: C_RED,
-            title: DEATH_TITLE[c],
+            title: c === "vote" && p.votedBy?.length ? `${DEATH_TITLE[c]} (наведіть, щоб побачити, хто голосував)` : DEATH_TITLE[c],
+            voters: c === "vote" && p.votedBy?.length ? p.votedBy : null,
           }));
           for (const m of (play.marks || []).filter((x) => x.seat === p.seat)) {
             bottom.push(
@@ -1267,7 +1304,7 @@ export default function GameScreen({ game, onChanged }) {
             >
               <Nick title={p.name} $fade={fadeV} $gray={grayV}>{p.name}</Nick>
               <Num $me={p.isMe} $compact={compact} $fade={fadeV} $gray={grayV}>№ {fmtSeat(p.seat)}</Num>
-              <Icon $me={p.isMe} $mate={mate} $compact={compact}>
+              <Icon $me={p.isMe} $mate={mate} $compact={compact} $blood={!!bloodSeats && bloodSeats.includes(p.seat)}>
                 <FaceWrap $fade={fadeV} $gray={grayV}>
                   <PlayerFace
                     p={p}
@@ -1289,7 +1326,7 @@ export default function GameScreen({ game, onChanged }) {
                 {bottom.length > 0 && (
                   <StatusRow>
                     {bottom.map((t, i) => (
-                      <StatusCircle key={i} s={t} compact={compact} />
+                      <StatusCircle key={i} s={t} compact={compact} onHover={setBloodSeats} />
                     ))}
                   </StatusRow>
                 )}

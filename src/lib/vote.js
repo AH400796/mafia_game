@@ -1,6 +1,6 @@
 // Голосування на шибениці: відкрите, серед висунутих. Без імпорту з engine.js (щоб не було циклу).
-import { and, eq } from "drizzle-orm";
-import { games, gamePlayers, gameEvents, nominations, votes, nightActions, users } from "../db/schema";
+import { and, asc, eq } from "drizzle-orm";
+import { games, gamePlayers, gameEvents, nominations, votes, voteLog, nightActions, users } from "../db/schema";
 import { fmtSeat, isMafiaRole } from "./gameConfig";
 
 const tag = (n) => `№${fmtSeat(n)}`;
@@ -112,11 +112,12 @@ export async function submitVote(db, userId, targetSeat) {
 
   const where = and(eq(votes.gameId, g.id), eq(votes.day, g.day), eq(votes.voterId, userId));
   const [prev] = await db.select().from(votes).where(where);
-  const ev = (text) => ({ gameId: g.id, day: g.day, period: "day", text });
+  // рядки про голоси йдуть у voteLog і потрапляють у журнал гри лише після вироку (flushVoteLog)
+  const rec = (action, tid, text) => ({ gameId: g.id, day: g.day, voterId: userId, targetId: tid, action, text });
   if (targetSeat == null) {
     if (prev) {
       await db.delete(votes).where(where);
-      await db.insert(gameEvents).values(ev(`Гравець ${tag(me.seat)} зняв свій голос.`));
+      await db.insert(voteLog).values(rec("unvote", null, `Гравець ${tag(me.seat)} зняв свій голос.`));
     }
     return { ok: true };
   }
@@ -127,8 +128,21 @@ export async function submitVote(db, userId, targetSeat) {
   if (prev) await db.update(votes).set({ targetId: target.userId }).where(where);
   else await db.insert(votes).values({ gameId: g.id, day: g.day, voterId: userId, targetId: target.userId });
   const who = target.userId === userId ? "себе" : `гравця ${tag(target.seat)}`;
-  await db.insert(gameEvents).values(ev(`Гравець ${tag(me.seat)} ${prev ? "змінив голос на" : "проголосував за"} ${who}.`));
+  await db
+    .insert(voteLog)
+    .values(rec(prev ? "change" : "cast", target.userId, `Гравець ${tag(me.seat)} ${prev ? "змінив голос на" : "проголосував за"} ${who}.`));
   return { ok: true };
+}
+
+// Після оголошення вироку: переносимо рядки про голоси цього дня в публічний журнал (у порядку подій).
+export async function flushVoteLog(db, g) {
+  const rows = await db
+    .select({ text: voteLog.text })
+    .from(voteLog)
+    .where(and(eq(voteLog.gameId, g.id), eq(voteLog.day, g.day)))
+    .orderBy(asc(voteLog.id));
+  if (!rows.length) return;
+  await db.insert(gameEvents).values(rows.map((r) => ({ gameId: g.id, day: g.day, period: "day", text: r.text })));
 }
 
 // Дані для клієнта (відкрите голосування: усі бачать, хто за кого).
@@ -146,13 +160,19 @@ export async function getVoteView(db, g, rows, userId) {
   }
   for (const s of nominees) voters[s].sort((a, b) => a - b);
   const me = rows.find((r) => r.userId === userId);
-  // Закрите голосування (за замовчуванням): хто за кого, до кінця не видно нікому, крім мафії.
+  // Закрите голосування (за замовчуванням): хто за кого, до кінця не видно нікому;
+  // мафія (мафіозі та бос) бачить лише голоси своїх (мафії та боса).
   const openVoting = !!g.settings?.openVoting;
-  const visible = openVoting || (!!me && isMafiaRole(me.role));
+  const mafiaViewer = !!me && isMafiaRole(me.role);
+  const visible = openVoting || mafiaViewer;
+  const mafiaSeats = new Set(rows.filter((r) => isMafiaRole(r.role)).map((r) => r.seat));
+  const shown = openVoting
+    ? voters
+    : Object.fromEntries(nominees.map((s) => [s, voters[s].filter((x) => mafiaSeats.has(x))]));
   return {
     open: !!me && me.alive && me.status === "accepted" && g.pausedRemainingMs == null,
     nominees,
-    voters: visible ? voters : Object.fromEntries(nominees.map((s) => [s, []])),
+    voters: visible ? shown : Object.fromEntries(nominees.map((s) => [s, []])),
     votersVisible: visible,
     openVoting,
     myVote,

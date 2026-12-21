@@ -9,6 +9,7 @@ import {
   unique,
   uniqueIndex,
   index,
+  text,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -130,6 +131,19 @@ export const votes = pgTable(
   },
   (t) => [unique().on(t.gameId, t.day, t.voterId)]
 );
+
+// Журнал голосування: кожна дія (віддав / змінив / зняв голос) окремим рядком, у порядку подій.
+// У публічний журнал гри ці рядки потрапляють лише після оголошення вироку; також корисно для аналітики.
+export const voteLog = pgTable("vote_log", {
+  id: serial("id").primaryKey(),
+  gameId: integer("game_id").notNull().references(() => games.id),
+  day: integer("day").notNull(),
+  voterId: integer("voter_id").notNull().references(() => users.id),
+  targetId: integer("target_id"), // null = зняв голос
+  action: varchar("action", { length: 8 }).notNull(), // cast | change | unvote
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
 
 // Нічні дії: один рядок на (гра, ніч, гравець, вид дії). Відсутність рядка = дію пропущено.
 export const nightActions = pgTable(

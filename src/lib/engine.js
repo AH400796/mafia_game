@@ -2,12 +2,12 @@
 // (перевірка відбувається при кожному запиті гравця).
 import { clipsSeconds, newsClips, verdictClips } from "./voicePlan";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { games, gamePlayers, gameEvents, users } from "../db/schema";
+import { games, gamePlayers, gameEvents, users, votes } from "../db/schema";
 import { fmtSeat, ROLE_NAMES, PHASE_INFO, isMafiaRole, OFFLINE_AFTER_MS } from "./gameConfig";
 import { resolveNight, applyDeaths, botsAct, allowedKinds } from "./night";
 import { nightActions } from "../db/schema";
 import { getDayView } from "./day";
-import { loadNominees, resolveVote, getVoteView } from "./vote";
+import { loadNominees, resolveVote, getVoteView, flushVoteLog } from "./vote";
 import { winnerIfDead, finishGame } from "./win";
 import { getMarks } from "./marks";
 
@@ -381,6 +381,7 @@ export async function advanceIfDue(db, gameId) {
     } else if (vr?.executed != null) {
       extraEvents = await applyDeaths(db, g, [vr.executed], [{ seat: vr.executed, by: ["vote"] }], { noSuccession: !!endW });
     }
+    if (g.phase === "verdict") await flushVoteLog(db, g); // хто за кого — лише після оголошення вироку
     if (next.events.length) {
       await db.insert(gameEvents).values(next.events.map((e) => ({ gameId, ...e })));
     }
@@ -527,6 +528,27 @@ function publicPhaseData(g) {
   return rest;
 }
 
+// Карти, відкриті після успішної перевірки (бачить лише той, хто перевіряв): seat -> роль, яку він бачить.
+// Шериф, що знайшов мафію (навіть Боса), бачить «мафію»; Бос, що знайшов шерифа, бачить «шериф».
+// Відкриваються зранку після ночі перевірки; після кінця гри справжню роль показує звичайне розкриття.
+async function getSeenRoles(db, g, rows, userId) {
+  const out = new Map();
+  const acts = await db
+    .select()
+    .from(nightActions)
+    .where(and(eq(nightActions.gameId, g.id), eq(nightActions.actorId, userId), inArray(nightActions.kind, ["check", "boss_check"])));
+  const roleOf = new Map(rows.map((r) => [r.userId, r]));
+  for (const a of acts) {
+    const morning = a.night < g.day || g.status === "finished" || !["night", "prep_morning"].includes(g.phase);
+    if (!morning) continue;
+    const t = roleOf.get(a.targetId);
+    if (!t) continue;
+    if (a.kind === "check" && (t.role === "boss" || t.role === "mafia")) out.set(t.seat, "mafia");
+    if (a.kind === "boss_check" && t.role === "sheriff") out.set(t.seat, "sheriff");
+  }
+  return out;
+}
+
 export async function getGameView(db, gameId, userId) {
   const [g] = await db.select().from(games).where(eq(games.id, gameId));
   const rows = await db
@@ -576,6 +598,23 @@ export async function getGameView(db, gameId, userId) {
           : null,
     promotedBoss: g.status === "finished" && r.initialRole != null && r.role === "boss" && r.initialRole !== "boss",
   }));
+
+  // повішені: хто за них голосував (відомо всім після вироку; пишеться в журнал одночасно)
+  const hanged = players.filter((p) => p.deathCause.includes("vote"));
+  if (hanged.length) {
+    const seatOfId = new Map(rows.map((r) => [r.userId, r.seat]));
+    const idOfSeat = new Map(rows.map((r) => [r.seat, r.userId]));
+    const allVotes = await db.select().from(votes).where(eq(votes.gameId, gameId));
+    for (const h of hanged) {
+      const mine = allVotes.filter((v) => v.targetId === idOfSeat.get(h.seat));
+      const lastDay = Math.max(0, ...mine.map((v) => v.day)); // страта — у останній день, коли за нього голосували
+      h.votedBy = mine.filter((v) => v.day === lastDay).map((v) => seatOfId.get(v.voterId)).filter((s) => s != null).sort((a, b) => a - b);
+    }
+  }
+
+  // відкриті карти: успішні перевірки шерифа / боса (видно лише тому, хто перевіряв)
+  const seen = await getSeenRoles(db, g, rows, userId);
+  for (const p of players) if (seen.has(p.seat)) p.seenRole = seen.get(p.seat);
 
   // нічні вибори: свої + (для мафії) вибори команди
   let night = null;
