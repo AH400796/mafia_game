@@ -1216,6 +1216,19 @@ export default function GameScreen({ game, onChanged }) {
         ? "Ви перемогли!"
         : "Ви програли.";
   // розкриття карт: після кінця гри іконки по черзі перевертаються з №1 до останнього
+  // після останньої промови (чи відмови останнього) мікрофони ще ~1,5 с лишаються на місці — видно, що вирішив останній
+  const [micGrace, setMicGrace] = useState(false);
+  const prevPhaseRef = useRef(play.phase);
+  useEffect(() => {
+    const prev = prevPhaseRef.current;
+    prevPhaseRef.current = play.phase;
+    if (play.phase === "discussion" && (prev === "takefloor" || prev === "speech")) {
+      setMicGrace(true);
+      const t = setTimeout(() => setMicGrace(false), 1500);
+      return () => clearTimeout(t);
+    }
+    setMicGrace(false);
+  }, [play.phase]);
   const [bloodSeats, setBloodSeats] = useState(null); // ховер на петлі: хто голосував проти повішеного
   const [revealed, setRevealed] = useState(!!play.finished);
   useEffect(() => {
@@ -1280,9 +1293,9 @@ export default function GameScreen({ game, onChanged }) {
               top.push({ src: "/status/mic.png", bg: C_PINK, border: C_DARK, title: "Відмовився(лась) від слова" });
           } else if (speaker === p.seat && play.phase === "speech") {
             top.push({ src: "/status/mic.png", bg: C_YELLOW, border: C_DARK, title: "Говорить" });
-          } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
+          } else if (!out && spokeSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech" || micGrace)) {
             top.push({ src: "/status/mic.png", bg: C_GREEN, border: C_DARK, title: "Уже виступив(ла)" });
-          } else if (!out && skippedSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech")) {
+          } else if (!out && skippedSet.has(p.seat) && (play.phase === "takefloor" || play.phase === "speech" || micGrace)) {
             top.push({ src: "/status/mic.png", bg: C_PINK, border: C_DARK, title: "Не взяв(ла) слово" });
           }
           // постійні статуси (унизу): як загинув (бачать усі) + мої дії над цим гравцем
