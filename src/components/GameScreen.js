@@ -1311,7 +1311,12 @@ export default function GameScreen({ game, onChanged }) {
           for (const m of (play.marks || []).filter((x) => x.seat === p.seat)) {
             bottom.push(
               m.ok
-                ? { src: KIND_ICON[m.kind], bg: C_YELLOW, border: KIND_BORDER[m.kind], title: `${MARK_DONE[m.kind]}: вдало` }
+                ? {
+                    src: KIND_ICON[m.kind],
+                    bg: C_YELLOW,
+                    border: m.hit ? "#2e9e5b" : KIND_BORDER[m.kind], // перевірка знайшла ціль — зелений, не знайшла — синій
+                    title: m.hit ? `${MARK_DONE[m.kind]}: знайдено` : `${MARK_DONE[m.kind]}: не підтвердилось`,
+                  }
                 : { src: KIND_ICON[m.kind], bg: "#6b7078", border: "#8d939c", gray: true, title: `${MARK_DONE[m.kind]}: безуспішно` }
             );
           }

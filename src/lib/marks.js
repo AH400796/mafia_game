@@ -14,6 +14,8 @@ export async function getMarks(db, g, rows, userId) {
   const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
 
   const acts = await db.select().from(nightActions).where(eq(nightActions.gameId, g.id));
+  const roleOfId = new Map(rows.map((r) => [r.userId, r.role]));
+  const hits = new Set(); // перевірка знайшла те, що шукали (шериф — мафію, бос — шерифа)
   const best = new Map(); // "seat:kind" -> ok (вдала перемагає невдалу)
   for (const a of acts) {
     if (a.kind === "mark") continue; // приціл — тимчасовий, не історія
@@ -40,9 +42,11 @@ export async function getMarks(db, g, rows, userId) {
     if (seat == null) continue;
     const key = `${seat}:${a.kind}`;
     best.set(key, best.get(key) || ok);
+    const tr = roleOfId.get(a.targetId);
+    if ((a.kind === "check" && isMafiaRole(tr)) || (a.kind === "boss_check" && tr === "sheriff")) hits.add(key);
   }
   return [...best.entries()].map(([key, ok]) => {
     const [seat, kind] = key.split(":");
-    return { seat: Number(seat), kind, ok };
+    return hits.has(key) ? { seat: Number(seat), kind, ok, hit: true } : { seat: Number(seat), kind, ok };
   });
 }
