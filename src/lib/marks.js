@@ -18,7 +18,7 @@ export async function getMarks(db, g, rows, userId) {
   for (const a of acts) {
     if (a.kind === "mark") continue; // приціл — тимчасовий, не історія
     const mine = a.actorId === userId;
-    const team = mafiaViewer && teamIds.has(a.actorId) && (a.kind === "shot" || a.kind === "boss_check");
+    const team = mafiaViewer && teamIds.has(a.actorId) && a.kind === "shot"; // перевірки Боса — лише його
     if (!mine && !team) continue;
     // ніч розв'язана: раніші ночі, або поточна, коли вона вже минула
     const resolved = a.night < g.day || (a.night === g.day && g.phase !== "prep_night" && g.phase !== "night");

@@ -628,7 +628,7 @@ export async function getGameView(db, gameId, userId) {
     for (const a of acts) if (a.actorId === userId) mine[a.kind] = seatOf.get(a.targetId);
     const team = viewerMafia
       ? acts
-          .filter((a) => a.actorId !== userId && ["mark", "shot", "boss_check"].includes(a.kind))
+          .filter((a) => a.actorId !== userId && ["mark", "shot"].includes(a.kind))
           .map((a) => ({
             kind: a.kind,
             fromSeat: seatOf.get(a.actorId),
