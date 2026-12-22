@@ -1,5 +1,5 @@
 // Нічні дії ролей і розв'язання ночі.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { games, gamePlayers, gameEvents, nightActions, users } from "../db/schema";
 import { ACTION_KINDS, ROLE_ACTIONS, isMafiaRole, fmtSeat } from "./gameConfig";
 
@@ -74,6 +74,23 @@ export async function submitAction(db, userId, kind, targetSeat) {
   if (meta.noRepeat) {
     const prev = await previousTarget(db, g.id, g.day, userId, kind);
     if (prev === target.userId) return { error: "Не можна обрати того самого двічі поспіль", status: 400 };
+  }
+
+  if (kind === "check" || kind === "boss_check") {
+    // вже перевіреного раніше перевіряти безглуздо
+    const old = await db
+      .select({ id: nightActions.id })
+      .from(nightActions)
+      .where(
+        and(
+          eq(nightActions.gameId, g.id),
+          eq(nightActions.actorId, userId),
+          eq(nightActions.kind, kind),
+          eq(nightActions.targetId, target.userId),
+          lt(nightActions.night, g.day)
+        )
+      );
+    if (old.length) return { error: "Цього гравця ви вже перевіряли", status: 400 };
   }
 
   await db

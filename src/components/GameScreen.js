@@ -963,6 +963,8 @@ export default function GameScreen({ game, onChanged }) {
     const meta = ACTION_KINDS[armed];
     if (!meta.self && p.isMe) return false;
     if (meta.noRepeat && night.blocked?.[armed] === p.seat) return false;
+    // шериф і бос не перевіряють уже перевірених (історія перевірок — у marks)
+    if ((armed === "check" || armed === "boss_check") && (play.marks || []).some((m) => m.seat === p.seat && m.kind === armed)) return false;
     return true;
   }
 
