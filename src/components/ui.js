@@ -51,6 +51,11 @@ export const Button = styled.button`
     opacity: 0.6;
     cursor: default;
   }
+   &:hover {
+    background: ${theme.accent};
+    color: #12141c;
+  }
+
 `;
 
 export const ErrorText = styled.p`

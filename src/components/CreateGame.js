@@ -322,14 +322,14 @@ export default function CreateGame({ game, onChanged }) {
     <Page>
       <Columns>
         <Col>
-          <ColTitle>Доступні гравці</ColTitle>
+          <ColTitle>Гравці у мережі</ColTitle>
           <Search
             placeholder="Пошук за ніком, ім'ям або ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <Scroll>
-            {visible.length === 0 && <div style={{ color: theme.muted }}>Нікого не знайдено</div>}
+            {visible.length === 0 && <div style={{ color: theme.muted }}>Немає доступних в мережі</div>}
             {visible.map((c) => {
               const pickable = c.status === "free" || c.status === "declined";
               return (
@@ -364,20 +364,25 @@ export default function CreateGame({ game, onChanged }) {
 
         <Col>
           <ColTitle>
-            Учасники гри <small>{n} погоджено</small>
+            Гравці готові до гри
           </ColTitle>
           <Participants>
             {game.participants.map((p, i) => (
               <li key={p.id}>
                 <span className="n">{i + 1}</span>
                 {p.login}
-                <small>{p.id === game.creator.id ? "ви · творець" : p.name}</small>
+                <small>{p.id === game.creator.id ? "Хост " : p.name}</small>
               </li>
             ))}
           </Participants>
+          <span style={{ color: theme.muted, fontSize: 14 }}>
+          Учасників гри: <span style={{ color: "#4cc37e", fontSize: 16, fontWeight: 500 }}>{n}
+        </span> (мінімум - {MIN_PLAYERS}, максимум - {MAX_PLAYERS})
+        </span>
           {game.botsEnabled && (
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ color: theme.muted, fontSize: 13 }}>Тестові боти:</span>
+            <div style={{ display: "flex", flexDirection:"column", gap: 8, alignItems: "start"}}>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", width: "100%" }}>
+                <span style={{ color: theme.muted, fontSize: 13 }}>Тестові боти:</span>
               <input
                 type="number"
                 min="1"
@@ -386,19 +391,24 @@ export default function CreateGame({ game, onChanged }) {
                 onChange={(e) => setBotCount(e.target.value)}
                 style={{ width: 60, height: 32, textAlign: "center", background: theme.bg, color: theme.text, border: "1px solid #3a4260", borderRadius: 8 }}
               />
+              </div>
+              
+              <div style={{ display: "flex", gap: 8, justifyContent: "space-between", width: "100%" }}>
               <Button disabled={busy} onClick={() => act(() => post("/api/games/bots", { count: botCount }))}>
                 Додати ботів
               </Button>
               <Button disabled={busy} onClick={() => act(() => post("/api/games/bots", { remove: true }))}>
-                Прибрати
+                Прибрати ботів
               </Button>
+              </div>
+              
             </div>
           )}
           <Button onClick={() => setTimersOpen(true)}>Налаштування тривалості фаз</Button>
         </Col>
 
         <Col>
-          <ColTitle>Затвердити ролі</ColTitle>
+          <ColTitle>Оберіть ігрові ролі</ColTitle>
           <RoleLine as="div">
             <span>Бос мафії</span>
             <FixedValue>1</FixedValue>
@@ -428,19 +438,19 @@ export default function CreateGame({ game, onChanged }) {
             </FixedValue>
           </RoleLine>
           <div style={{ color: rolesOk ? theme.muted : theme.red, fontSize: 14 }}>
-            Ролей {total} з {n} учасників
+            Рольових: {total} з {n} гравців
           </div>
           <Option
             checked={openVoting}
             onChange={setOpenVoting}
             label="Відкрите голосування"
-            tip={"Увімкнено: лічильники голосів на іконках бачать усі.\nВимкнено (за замовчуванням): до кінця голосування їх бачить лише мафія, решта дізнається підсумок після голосування."}
+            tip={"Вимкнено: до закінчення голосування лише мафія бачить голоси своїх спільників (в межах свого клану), решта дізнаються підсумки лише після вироку.\n\nУвімкнено: лічильники голосів на іконках бачать усі."}
           />
           <Option
             checked={announceHeal}
             onChange={setAnnounceHeal}
-            label="Оголошувати порятунок лікарем"
-            tip={"Увімкнено: у ранкових новинах усі чують, що лікар урятував гравця (від мафії чи маніяка).\nВимкнено (за замовчуванням): про порятунок знають лише лікар, мафія й маніяк."}
+            label="Рятунок лікаря"
+            tip={"Вимкнено: про порятунок нічної жертви лікарем не розголошується (знають лише лікар та нападник - мафія/маніяк).\n\nУвімкнено: у ранкових новинах оголошується, що лікар урятував певного гравця від мафії/маніяка)."}
           />
           <Button
             disabled={n < MIN_PLAYERS}
@@ -448,7 +458,7 @@ export default function CreateGame({ game, onChanged }) {
           >
             Збалансований розподіл
           </Button>
-          <div style={{ color: theme.muted, fontSize: 12 }}>
+          <div style={{ color: theme.muted, fontSize: 14 }}>
             Автоматичний підбір ролей за кількістю учасників
           </div>
         </Col>
@@ -460,10 +470,7 @@ export default function CreateGame({ game, onChanged }) {
         <Button disabled={busy} onClick={() => act(() => post("/api/games/leave"))}>
           Скасувати гру
         </Button>
-        <span style={{ color: theme.muted, fontSize: 14 }}>
-          Підтверджених учасників: {n} (мінімум {MIN_PLAYERS})
-        </span>
-        <Button
+                <Button
           $primary
           disabled={busy || !canStart}
           onClick={() => {
