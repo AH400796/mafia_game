@@ -114,6 +114,25 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
         </Section>
 
         <Section>
+          <h3>Google</h3>
+          {user.googleLinked ? (
+            <div style={{ fontSize: 14 }}>
+              Привʼязано{user.email ? `: ${user.email}` : ""}. Можна входити через «Увійти через Google».
+            </div>
+          ) : (
+            <>
+              <div style={{ fontSize: 14, color: theme.muted }}>
+                Привʼяжіть Google-акаунт, щоб входити без пароля. Ігри й історія збережуться.
+              </div>
+              <Button as="a" href="/api/auth/google/start?mode=link" style={{ alignSelf: "flex-start", textDecoration: "none" }}>
+                Привʼязати Google
+              </Button>
+            </>
+          )}
+        </Section>
+
+        {user.hasPassword && (
+        <Section>
           <h3>Пароль</h3>
           <Input type="password" placeholder="Поточний пароль" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
           <Input type="password" placeholder="Новий пароль" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
@@ -123,6 +142,7 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
             Змінити пароль
           </Button>
         </Section>
+        )}
 
         <Section>
           <h3>Звук</h3>

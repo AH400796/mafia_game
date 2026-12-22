@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import styled from "styled-components";
 import { theme } from "@/lib/theme";
@@ -90,6 +90,16 @@ const Btn = styled.button`
   }
 `;
 
+const AUTH_MSG = {
+  failed: "Не вдалося увійти через Google. Спробуйте ще раз.",
+  state: "Сесія входу застаріла. Спробуйте ще раз.",
+  denied: "Вхід через Google скасовано.",
+  not_configured: "Вхід через Google на цьому сайті ще не налаштований.",
+  no_account: "Акаунт із цим Google не знайдено. Натисніть «Реєстрація» → «Зареєструватися через Google».",
+  taken: "Цей Google-акаунт уже привʼязаний до іншого акаунта.",
+  linked: "Google привʼязано. Тепер можна входити й через нього.",
+};
+
 // user: { id, login, name } або null для гостя.
 export default function Header({ user = null }) {
   const router = useRouter();
@@ -99,6 +109,15 @@ export default function Header({ user = null }) {
   const { data } = useSWR(user ? "/api/lobby/state" : null, fetcher);
   const inGame = data?.game?.status === "active";
   const art = "/header/header-art";
+  const [authMsg, setAuthMsg] = useState(null);
+
+  // повідомлення після повернення з Google (?authMsg=код)
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("authMsg");
+    if (!code) return;
+    setAuthMsg(code);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   async function logout() {
     setConfirmLogout(false);
@@ -146,6 +165,19 @@ export default function Header({ user = null }) {
           onClose={() => setSettingsOpen(false)}
           onNameChanged={() => router.refresh()}
         />
+      )}
+      {authMsg && (
+        <Overlay onMouseDown={(e) => e.target === e.currentTarget && setAuthMsg(null)}>
+          <Dialog>
+            <DialogTitle>Google</DialogTitle>
+            <div>{AUTH_MSG[authMsg] || AUTH_MSG.failed}</div>
+            <Row>
+              <Button $primary onClick={() => setAuthMsg(null)}>
+                Добре
+              </Button>
+            </Row>
+          </Dialog>
+        </Overlay>
       )}
       {confirmLogout && (
         <Overlay>

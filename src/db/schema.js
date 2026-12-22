@@ -15,8 +15,10 @@ import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(), // числовий ID, показується як 000001
-  login: varchar("login", { length: 20 }).notNull(), // як ввів користувач
-  loginLower: varchar("login_lower", { length: 20 }).notNull().unique(), // для унікальності без урахування регістру
+  login: varchar("login", { length: 100 }).notNull(), // як ввів користувач (для Google-акаунтів — gmail)
+  loginLower: varchar("login_lower", { length: 100 }).notNull().unique(), // для унікальності без урахування регістру
+  googleId: varchar("google_id", { length: 64 }).unique(), // sub із Google (вхід через Google), null = не привʼязано
+  email: varchar("email", { length: 254 }), // пошта Google-акаунта (лише якщо привʼязано)
   name: varchar("name", { length: 32 }).notNull(),
   passwordHash: varchar("password_hash", { length: 100 }).notNull(),
   failedAttempts: integer("failed_attempts").notNull().default(0), // хибні спроби входу підряд
