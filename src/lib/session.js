@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 
 const COOKIE = "session";
+export const NO_PASSWORD = "!google"; // акаунт створено через Google, пароля нема
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 днів
 
 function key() {
@@ -42,11 +43,14 @@ export async function getCurrentUser() {
   try {
     const { payload } = await jwtVerify(token, key());
     const [u] = await getDb()
-      .select({ id: users.id, login: users.login, name: users.name })
+      .select({ id: users.id, login: users.login, name: users.name, googleId: users.googleId, email: users.email, passwordHash: users.passwordHash })
       .from(users)
       .where(eq(users.id, payload.uid))
       .limit(1);
-    return u || null;
+    if (!u) return null;
+    // у клієнт не віддаємо хеш/ідентифікатор Google — лише прапорці
+    const { googleId, passwordHash, ...rest } = u;
+    return { ...rest, googleLinked: !!googleId, hasPassword: passwordHash !== NO_PASSWORD };
   } catch {
     return null;
   }
