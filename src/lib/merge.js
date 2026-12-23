@@ -22,12 +22,11 @@ export async function mergeAccounts(db, toId, fromId) {
     .select({ id: gamePlayers.id })
     .from(gamePlayers)
     .where(and(inArray(gamePlayers.userId, [toId, fromId]), eq(gamePlayers.active, true)));
-  const lobbies = await db
-    .select({ id: games.id })
-    .from(games)
-    .where(and(inArray(games.creatorId, [toId, fromId]), inArray(games.status, ["lobby", "active"])));
-  if (busyRows.length || lobbies.length || to.waitingSince || from.waitingSince) {
-    return { error: "Спершу завершіть гру (або вийдіть із лобі) на обох акаунтах і повторіть", status: 409 };
+  if (busyRows.length) {
+    return { error: "Один з акаунтів ще в лобі чи в грі. Вийдіть із гри на обох акаунтах і повторіть", status: 409 };
+  }
+  if (to.waitingSince || from.waitingSince) {
+    return { error: "Один з акаунтів очікує запрошення. Скасуйте очікування на обох і повторіть", status: 409 };
   }
 
   // ігри, де були обидва акаунти: історію другого в них не переносимо
