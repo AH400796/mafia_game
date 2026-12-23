@@ -30,6 +30,18 @@ export async function createSession(userId) {
   });
 }
 
+// Короткоживучий підписаний токен (наприклад, дозвіл на обʼєднання акаунтів).
+export async function signShort(payload, seconds = 600) {
+  return new SignJWT(payload).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${seconds}s`).sign(key());
+}
+export async function verifyShort(token) {
+  try {
+    return (await jwtVerify(token, key())).payload;
+  } catch {
+    return null;
+  }
+}
+
 export async function destroySession() {
   const jar = await cookies();
   jar.delete(COOKIE);

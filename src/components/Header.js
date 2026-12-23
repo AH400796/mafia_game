@@ -8,7 +8,8 @@ import useSWR from "swr";
 import { fetcher } from "@/lib/api";
 import AuthModal from "./AuthModal";
 import SettingsModal from "./SettingsModal";
-import { Overlay, Dialog, DialogTitle, Row, Button } from "./ui";
+import { Overlay, Dialog, DialogTitle, Row, Button, ErrorText } from "./ui";
+import { post } from "@/lib/api";
 
 const INK = "#12141c"; // темний колір на жовтій шапці
 
@@ -98,6 +99,7 @@ const AUTH_MSG = {
   no_account: "Акаунт із цим Google не знайдено. Натисніть «Реєстрація» → «Зареєструватися через Google».",
   taken: "Цей Google-акаунт уже привʼязаний до іншого акаунта.",
   linked: "Google привʼязано. Тепер можна входити й через нього.",
+  merged: "Акаунти обʼєднано. Тепер вхід через Google веде в цей акаунт.",
 };
 
 // user: { id, login, name } або null для гостя.
@@ -110,6 +112,21 @@ export default function Header({ user = null }) {
   const inGame = data?.game?.status === "active";
   const art = "/header/header-art";
   const [authMsg, setAuthMsg] = useState(null);
+  const [mergeErr, setMergeErr] = useState("");
+  const [mergeBusy, setMergeBusy] = useState(false);
+
+  async function doMerge() {
+    setMergeBusy(true);
+    setMergeErr("");
+    try {
+      await post("/api/auth/google/merge", {});
+      setAuthMsg("merged");
+      router.refresh();
+    } catch (e) {
+      setMergeErr(e.message);
+    }
+    setMergeBusy(false);
+  }
 
   // повідомлення після повернення з Google (?authMsg=код)
   useEffect(() => {
@@ -166,7 +183,27 @@ export default function Header({ user = null }) {
           onNameChanged={() => router.refresh()}
         />
       )}
-      {authMsg && (
+      {authMsg === "merge" && (
+        <Overlay>
+          <Dialog>
+            <DialogTitle>Обʼєднати акаунти?</DialogTitle>
+            <div>
+              Цей Google уже є окремим акаунтом на сайті. Можна обʼєднати його з поточним: історія ігор перейде сюди, той акаунт
+              буде видалено, а вхід через Google вестиме в цей акаунт. Скасувати це не вдасться.
+            </div>
+            {mergeErr && <ErrorText>{mergeErr}</ErrorText>}
+            <Row>
+              <Button onClick={() => setAuthMsg(null)} disabled={mergeBusy}>
+                Не обʼєднувати
+              </Button>
+              <Button $primary onClick={doMerge} disabled={mergeBusy}>
+                Обʼєднати
+              </Button>
+            </Row>
+          </Dialog>
+        </Overlay>
+      )}
+      {authMsg && authMsg !== "merge" && (
         <Overlay onMouseDown={(e) => e.target === e.currentTarget && setAuthMsg(null)}>
           <Dialog>
             <DialogTitle>Google</DialogTitle>

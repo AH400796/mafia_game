@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { createSession, getCurrentUser, NO_PASSWORD } from "@/lib/session";
+import { createSession, getCurrentUser, NO_PASSWORD, signShort } from "@/lib/session";
 import { exchangeCode, googleConfigured } from "@/lib/google";
 
 export async function GET(request) {
@@ -28,7 +28,19 @@ export async function GET(request) {
     if (mode === "link") {
       const me = await getCurrentUser();
       if (!me) return back("state");
-      if (byGoogle && byGoogle.id !== me.id) return back("taken");
+      if (byGoogle && byGoogle.id !== me.id) {
+        // цей Google уже є окремим акаунтом — пропонуємо обʼєднати (підтвердження в діалозі)
+        const res = NextResponse.redirect(new URL("/?authMsg=merge", url.origin));
+        res.cookies.delete("g_state");
+        res.cookies.set("g_merge", await signShort({ from: byGoogle.id, to: me.id }), {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: 600,
+        });
+        return res;
+      }
       await db.update(users).set({ googleId: g.sub, email: g.email }).where(eq(users.id, me.id));
       return back("linked");
     }
