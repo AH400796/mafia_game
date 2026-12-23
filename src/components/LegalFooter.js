@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { theme } from "@/lib/theme";
 import useSWR from "swr";
 import { fetcher } from "@/lib/api";
 
@@ -10,7 +11,7 @@ export default function LegalFooter({ loggedIn }) {
   if (loggedIn && (!data || data.game)) return null;
   return (
     <footer style={{ textAlign: "center", padding: "16px 12px", fontSize: 13, opacity: 0.7 }}>
-      <Link href="/privacy">Політика конфіденційності</Link> · <Link href="/terms">Умови користування</Link>
+      <Link style={{ color: theme.muted, fontSize: 14 }} href="/privacy">Політика конфіденційності</Link> · <Link style={{ color: theme.muted, fontSize: 14 }} href="/terms">Умови користування</Link>
     </footer>
   );
 }
