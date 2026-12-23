@@ -5,7 +5,7 @@ import LegalFooter from "@/components/LegalFooter";
 import { getCurrentUser } from "@/lib/session";
 
 const Wrap = styled.p`
-  display: flex;  
+  display: flex;
   justify-content: center;
   align-items: center;
   align-content: center;
