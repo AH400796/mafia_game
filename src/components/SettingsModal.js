@@ -117,15 +117,15 @@ export default function SettingsModal({ user, onClose, onNameChanged }) {
           <h3>Google</h3>
           {user.googleLinked ? (
             <div style={{ fontSize: 14 }}>
-              Привʼязано{user.email ? `: ${user.email}` : ""}. Можна входити через «Увійти через Google».
+              {user.email ? `${user.email}` : ""} прив'язано як альтернативну авторизацію.
             </div>
           ) : (
             <>
               <div style={{ fontSize: 14, color: theme.muted }}>
-                Привʼяжіть Google-акаунт, щоб входити без пароля. Ігри й історія збережуться.
+                Об'єднати свій Google-акаунт з поточним (альтернативна авторизація).
               </div>
               <Button as="a" href="/api/auth/google/start?mode=link" style={{ alignSelf: "flex-start", textDecoration: "none" }}>
-                Привʼязати Google
+                Об'єднати з Google
               </Button>
             </>
           )}

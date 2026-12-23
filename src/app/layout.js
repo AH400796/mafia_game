@@ -7,7 +7,7 @@ const playfair = Playfair_Display({ subsets: ["latin", "cyrillic"], variable: "-
 
 export const metadata = {
   title: "Мафія",
-  description: "Записник гри в мафію",
+  description: "Твоя мафія з друзями",
   icons: {
     icon: [
       { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
