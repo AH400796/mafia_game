@@ -16,18 +16,18 @@ const Wrap = styled.p`
 export default async function Home() {
   const user = await getCurrentUser();
   return (
-    <>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Header user={user} />
-      <main>
+      <main style={{ flex: 1 }}>
         {user ? (
           <Lobby />
         ) : (
           <Wrap>Увійдіть або зареєструйтесь, щоб грати.</Wrap>
         )}
       </main>
-      <footer style={{ textAlign: "center", padding: "24px 12px", fontSize: 13, opacity: 0.7 }}>
+      <footer style={{ textAlign: "center", padding: "16px 12px", fontSize: 13, opacity: 0.7 }}>
         <Link href="/privacy">Політика конфіденційності</Link> · <Link href="/terms">Умови користування</Link>
       </footer>
-    </>
+    </div>
   );
 }
