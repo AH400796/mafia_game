@@ -1,6 +1,7 @@
 import styled from "styled-components";
 import Header from "@/components/Header";
 import Lobby from "@/components/Lobby";
+import { theme } from "@/lib/theme";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/session";
 
@@ -26,7 +27,7 @@ export default async function Home() {
         )}
       </main>
       <footer style={{ textAlign: "center", padding: "24px 12px", fontSize: 13, opacity: 0.7 }}>
-        <Link href="/privacy">Політика конфіденційності</Link> · <Link href="/terms">Умови користування</Link>
+        <Link style={{ color: theme.muted, fontSize: 14 }} href="/privacy">Політика конфіденційності</Link> · <Link style={{ color: theme.muted, fontSize: 14 }} href="/terms">Умови користування</Link>
       </footer>
     </>
   );
