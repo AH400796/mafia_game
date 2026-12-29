@@ -208,8 +208,8 @@ export async function botsDayAct(db, g) {
   } else if (g.phase === "lastword") {
     if (Math.random() < 0.2) await submitDay(db, bot.userId, "end_speech");
   } else if (g.phase === "speech") {
-    const alive = rows.filter((r) => r.alive && r.status === "accepted");
-    if (Math.random() < 0.25) {
+    const alive = rows.filter((r) => r.alive && r.status === "accepted" && r.userId !== bot.userId); // себе боти не висувають
+    if (alive.length && Math.random() < 0.25) {
       const t = alive[Math.floor(Math.random() * alive.length)];
       await submitDay(db, bot.userId, "nominate", t.seat);
     }

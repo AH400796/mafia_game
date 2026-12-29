@@ -185,7 +185,7 @@ export async function botsVoteAct(db, g) {
   const nominees = g.phaseData?.nominees || [];
   if (!nominees.length) return;
   const rows = await db
-    .select({ userId: gamePlayers.userId, alive: gamePlayers.alive, status: gamePlayers.status })
+    .select({ userId: gamePlayers.userId, seat: gamePlayers.seat, alive: gamePlayers.alive, status: gamePlayers.status })
     .from(gamePlayers)
     .innerJoin(users, eq(users.id, gamePlayers.userId))
     .where(and(eq(gamePlayers.gameId, g.id), eq(users.isBot, true)));
@@ -194,6 +194,8 @@ export async function botsVoteAct(db, g) {
   );
   for (const b of rows) {
     if (!b.alive || b.status !== "accepted" || have.has(b.userId) || Math.random() > 0.3) continue;
-    await submitVote(db, b.userId, nominees[Math.floor(Math.random() * nominees.length)]);
+    const others = nominees.filter((s) => s !== b.seat); // за себе боти не голосують
+    if (!others.length) continue;
+    await submitVote(db, b.userId, others[Math.floor(Math.random() * others.length)]);
   }
 }
