@@ -104,6 +104,34 @@ async function getCandidates(db, gameId, creatorId) {
     .sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
 }
 
+// Гравці на сайті для лівого стовпця лобі: free (вільний) | waiting (очікує запрошення) | busy (у грі) | offline.
+async function getOnlinePlayers(db, userId) {
+  const all = await db
+    .select({ id: users.id, login: users.login, name: users.name, lastSeenAt: users.lastSeenAt, waitingSince: users.waitingSince })
+    .from(users)
+    .where(and(ne(users.id, userId), eq(users.isBot, false)));
+  const busy = new Set(
+    (await db.select({ userId: gamePlayers.userId }).from(gamePlayers).where(eq(gamePlayers.active, true))).map((r) => r.userId)
+  );
+  const onlineSince = Date.now() - OFFLINE_AFTER_MS;
+  const goneBefore = Date.now() - AUTO_LOGOUT_MS;
+  return all
+    .filter((u) => new Date(u.lastSeenAt).getTime() >= goneBefore)
+    .map((u) => ({
+      id: u.id,
+      login: u.login,
+      name: u.name,
+      status: busy.has(u.id)
+        ? "busy"
+        : new Date(u.lastSeenAt).getTime() < onlineSince
+          ? "offline"
+          : u.waitingSince
+            ? "waiting"
+            : "free",
+    }))
+    .sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
+}
+
 // Стан лобі для одного гравця (його опитує клієнт кожні 2–3 с).
 export async function getLobbyState(db, userId) {
   await autoExitFinished(db, userId);
@@ -175,6 +203,7 @@ export async function getLobbyState(db, userId) {
     waiting: !!me?.waitingSince,
     invitation: inv ? { gameId: inv.gameId, fromLogin: inv.login, fromName: inv.name } : null,
     game: null,
+    online: await getOnlinePlayers(db, userId),
   };
 }
 

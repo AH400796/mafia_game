@@ -7,6 +7,7 @@ import { play as playSound, stop as stopSound, setMusicOn } from "@/lib/sound";
 import { theme } from "@/lib/theme";
 import { ROLE_NAMES, PHASE_INFO, ACTION_KINDS, WINNER_TEXT, fmtSeat, isMafiaRole } from "@/lib/gameConfig";
 import CopyLogButton from "./CopyLogButton";
+import RulesModal from "./RulesModal";
 import { playVoice, stopVoice, preloadVoice } from "@/lib/voice";
 import { phaseClips, winClips, ALL_CLIPS } from "@/lib/voicePlan";
 import { toneColor } from "@/lib/logTone";
@@ -938,6 +939,11 @@ export default function GameScreen({ game, onChanged }) {
   const voting = play.voting;
   // Голос: клік на іншого кандидата переносить голос; клік на того самого нічого не змінює
   // (щоб випадковий даблклік не знімав голос).
+  async function finishNow(winner) {
+    setFinishOpen(false);
+    await act(() => post("/api/game/finish", { winner }));
+  }
+
   async function abstain() {
     if (voting.myAbstain) return;
     setBusy(true);
@@ -1244,6 +1250,8 @@ export default function GameScreen({ game, onChanged }) {
     }
     setMicGrace(false);
   }, [play.phase]);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [bloodSeats, setBloodSeats] = useState(null); // ховер на петлі: хто голосував проти повішеного
   const [revealed, setRevealed] = useState(!!play.finished);
   useEffect(() => {
@@ -1646,6 +1654,14 @@ export default function GameScreen({ game, onChanged }) {
               <Button onClick={() => setConfirm(true)} style={{ width: "100%" }}>
                 Покинути гру
               </Button>
+              {play.host && (
+                <Button onClick={() => setFinishOpen(true)} style={{ width: "100%" }}>
+                  Завершити гру
+                </Button>
+              )}
+              <Button onClick={() => setRulesOpen(true)} style={{ width: "100%" }}>
+                Правила
+              </Button>
             </>
           )}
           {error && <ErrorText>{error}</ErrorText>}
@@ -1660,6 +1676,30 @@ export default function GameScreen({ game, onChanged }) {
           </LogScroll>
         </LogBox>
       </Bottom>
+
+      {rulesOpen && <RulesModal onClose={() => setRulesOpen(false)} />}
+      {finishOpen && (
+        <Overlay>
+          <Dialog>
+            <DialogTitle>Завершити гру достроково?</DialogTitle>
+            <div>Оберіть переможця: гра одразу перейде до відкриття ролей і привітання.</div>
+            <Button disabled={busy} onClick={() => finishNow("mafia")}>
+              Перемогла мафія
+            </Button>
+            <Button disabled={busy} onClick={() => finishNow("civilians")}>
+              Перемогли мирні жителі
+            </Button>
+            {play.host?.maniac && (
+              <Button disabled={busy} onClick={() => finishNow("maniac")}>
+                Суперперемога маніяка
+              </Button>
+            )}
+            <Row>
+              <Button onClick={() => setFinishOpen(false)}>Скасувати</Button>
+            </Row>
+          </Dialog>
+        </Overlay>
+      )}
 
       {confirm && (
         <Overlay>

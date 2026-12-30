@@ -454,6 +454,20 @@ export async function resyncPause(db, gameId) {
   }
 }
 
+// Хост достроково завершує гру, обравши переможця (одразу екран ролей і фанфари).
+export async function finishEarly(db, userId, winner) {
+  if (!["mafia", "civilians", "maniac"].includes(winner)) return { error: "Оберіть переможця", status: 400 };
+  const [row] = await db
+    .select({ gameId: games.id, creatorId: games.creatorId, status: games.status })
+    .from(gamePlayers)
+    .innerJoin(games, eq(games.id, gamePlayers.gameId))
+    .where(and(eq(gamePlayers.userId, userId), eq(gamePlayers.active, true), inArray(games.status, ["active", "finished"])));
+  if (!row || row.status !== "active") return { error: "Гра не йде", status: 404 };
+  if (row.creatorId !== userId) return { error: "Лише хост може завершити гру", status: 403 };
+  await finishGame(db, row.gameId, winner, true);
+  return { ok: true };
+}
+
 export async function setPause(db, userId, on) {
   const [row] = await db
     .select({ gameId: games.id, status: games.status, exitAt: gamePlayers.exitAt, exitRemainingMs: gamePlayers.exitRemainingMs })
@@ -678,6 +692,7 @@ export async function getGameView(db, gameId, userId) {
     phase: g.phase,
     finished: g.status === "finished",
     winner: g.winner,
+    host: g.creatorId === userId && g.status === "active" ? { maniac: !!g.settings?.roles?.maniac } : null,
     day: g.day,
     phaseData: publicPhaseData(g),
     phaseSeconds: phaseSeconds(g),

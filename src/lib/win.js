@@ -49,7 +49,7 @@ export async function winnerIfDead(db, gameId, deadSeats = []) {
 }
 
 // Завершення гри: статус, переможець, підсумок ночей у лозі. Повторний виклик нічого не робить.
-export async function finishGame(db, gameId, winner) {
+export async function finishGame(db, gameId, winner, early = false) {
   const done = await db
     .update(games)
     .set({ status: "finished", winner, phase: "finished", phaseEndsAt: null, pausedRemainingMs: null, phaseData: null, finishedAt: new Date() })
@@ -82,7 +82,7 @@ export async function finishGame(db, gameId, winner) {
     nights.set(a.night, [...(nights.get(a.night) || []), line]);
   }
   const mk = (text) => ({ gameId, day, period: "day", text });
-  const rows = [mk(`Гру завершено. ${WINNER_TEXT[winner] || ""}`.trim())];
+  const rows = [mk(`${early ? "Гра достроково завершена хостом." : "Гру завершено."} ${WINNER_TEXT[winner] || ""}`.trim())];
   if (nights.size) {
     rows.push(mk("— ПІДСУМОК НОЧЕЙ —"));
     for (const [n, lines] of nights) rows.push(mk(`Ніч ${n}: ${lines.join("; ")}.`));
