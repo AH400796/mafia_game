@@ -35,11 +35,13 @@ const Buttons = styled.div`
 const OnlineCol = styled.section`
   flex: 0 1 380px;
   width: min(380px, 100%);
+  height: 412px;
   background: ${theme.panelDark};
   border: 1px solid #2d3348;
   border-radius: 14px;
   padding: 18px;
   display: flex;
+
   flex-direction: column;
   gap: 12px;
   h2 {
@@ -52,6 +54,7 @@ const OnlineCol = styled.section`
 const OnlineList = styled.div`
   min-height: 260px;
   max-height: 520px;
+  height: 100%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -177,7 +180,7 @@ export default function Lobby() {
       <OnlineCol>
         <h2>Гравці у мережі</h2>
         <OnlineList>
-          {(data.online || []).length === 0 && <div style={{ color: theme.muted }}>Немає інших гравців в мережі</div>}
+          {(data.online || []).length === 0 && <div style={{ color: theme.muted }}>Немає гравців в мережі</div>}
           {(data.online || []).map((u) => (
             <OnlineRow key={u.id} $status={u.status}>
               <span className="mark">
@@ -211,9 +214,7 @@ export default function Lobby() {
       )}
 
       <BigButton onClick={() => setHistoryOpen(true)}>Історія ігор</BigButton>
-      <BigButton onClick={() => setRulesOpen(true)} style={{ height: 72, fontSize: 18 }}>
-        Правила, ролі, статуси
-      </BigButton>
+      <BigButton onClick={() => setRulesOpen(true)}>Правила, ролі, статуси</BigButton>
 
       {error && <ErrorText>{error}</ErrorText>}
 
