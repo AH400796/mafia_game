@@ -938,6 +938,19 @@ export default function GameScreen({ game, onChanged }) {
   const voting = play.voting;
   // Голос: клік на іншого кандидата переносить голос; клік на того самого нічого не змінює
   // (щоб випадковий даблклік не знімав голос).
+  async function abstain() {
+    if (voting.myAbstain) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post("/api/game/vote", { abstain: true });
+      setArmed(null);
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  }
+
   async function vote(p) {
     if (voting.myVote === p.seat) {
       setArmed(null);
@@ -1453,11 +1466,21 @@ export default function GameScreen({ game, onChanged }) {
                   disabled={busy}
                   onClick={() => setArmed(armed === "vote" ? null : "vote")}
                 />
+                <ActionCard
+                  name="abstain"
+                  icon="✋"
+                  title="Утриматись"
+                  value={voting.myAbstain ? "утримався" : null}
+                  disabled={busy}
+                  onClick={abstain}
+                />
               </CardRow>
               <div style={{ color: theme.muted, fontSize: 13 }}>
                 {armed === "vote"
                   ? "Натисніть на кандидата зверху. Обрати іншого — голос переміститься."
-                  : voting.myVote != null
+                  : voting.myAbstain
+                    ? "Ви утрималися. Можна передумати й проголосувати до кінця голосування."
+                    : voting.myVote != null
                     ? "Ваш голос враховано. Щоб змінити, натисніть кнопку голосувань й оберіть іншого кандидата."
                     : "Натисніть кнопку голосувань, потім оберіть кандидата. Не проголосували — голос пропущено."}
               </div>

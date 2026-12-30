@@ -128,7 +128,7 @@ export const votes = pgTable(
     gameId: integer("game_id").notNull().references(() => games.id),
     day: integer("day").notNull(),
     voterId: integer("voter_id").notNull().references(() => users.id),
-    targetId: integer("target_id").notNull().references(() => users.id),
+    targetId: integer("target_id").references(() => users.id), // null = утримався від голосування
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [unique().on(t.gameId, t.day, t.voterId)]

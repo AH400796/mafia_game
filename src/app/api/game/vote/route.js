@@ -4,6 +4,6 @@ import { submitVote } from "@/lib/vote";
 
 export const POST = authed(async (user, request) => {
   const body = await request.json().catch(() => ({}));
-  const seat = body.targetSeat == null ? null : Number(body.targetSeat);
+  const seat = body.abstain ? "abstain" : body.targetSeat == null ? null : Number(body.targetSeat);
   return submitVote(getDb(), user.id, seat);
 });

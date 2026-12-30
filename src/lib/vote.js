@@ -114,10 +114,19 @@ export async function submitVote(db, userId, targetSeat) {
   const [prev] = await db.select().from(votes).where(where);
   // рядки про голоси йдуть у voteLog і потрапляють у журнал гри лише після вироку (flushVoteLog)
   const rec = (action, tid, text) => ({ gameId: g.id, day: g.day, voterId: userId, targetId: tid, action, text });
+  if (targetSeat === "abstain") {
+    if (prev && prev.targetId == null) return { ok: true };
+    if (prev) await db.update(votes).set({ targetId: null }).where(where);
+    else await db.insert(votes).values({ gameId: g.id, day: g.day, voterId: userId, targetId: null });
+    await db.insert(voteLog).values(rec("abstain", null, `Гравець ${tag(me.seat)} утримався від голосування.`));
+    await syncEarlyEnd(db, g, players);
+    return { ok: true };
+  }
   if (targetSeat == null) {
     if (prev) {
       await db.delete(votes).where(where);
       await db.insert(voteLog).values(rec("unvote", null, `Гравець ${tag(me.seat)} зняв свій голос.`));
+      await syncEarlyEnd(db, g, players);
     }
     return { ok: true };
   }
@@ -125,13 +134,34 @@ export async function submitVote(db, userId, targetSeat) {
   const target = players.find((p) => p.seat === targetSeat && p.alive && p.status === "accepted");
   if (!target) return { error: "Цього гравця не висунуто", status: 400 };
   if (prev?.targetId === target.userId) return { ok: true };
+  const wasAbstain = prev && prev.targetId == null;
   if (prev) await db.update(votes).set({ targetId: target.userId }).where(where);
   else await db.insert(votes).values({ gameId: g.id, day: g.day, voterId: userId, targetId: target.userId });
   const who = target.userId === userId ? "себе" : `гравця ${tag(target.seat)}`;
   await db
     .insert(voteLog)
-    .values(rec(prev ? "change" : "cast", target.userId, `Гравець ${tag(me.seat)} ${prev ? "змінив голос на" : "проголосував за"} ${who}.`));
+    .values(rec(prev ? "change" : "cast", target.userId, `Гравець ${tag(me.seat)} ${prev && !wasAbstain ? "змінив голос на" : "проголосував за"} ${who}.`));
+  await syncEarlyEnd(db, g, players);
   return { ok: true };
+}
+
+// Усі живі визначились (голос або «утримався») → фаза закінчується через 5 с після останнього вибору;
+// хтось передумав (зняв рішення) → повертаємо початковий час фази.
+const EARLY_MS = 5000;
+async function syncEarlyEnd(db, g, players) {
+  const alive = players.filter((p) => p.alive && p.status === "accepted").map((p) => p.userId);
+  const rows = await db.select({ v: votes.voterId }).from(votes).where(and(eq(votes.gameId, g.id), eq(votes.day, g.day)));
+  const decided = new Set(rows.map((r) => r.v));
+  const all = alive.length > 0 && alive.every((id) => decided.has(id));
+  const data = g.phaseData || {};
+  if (all) {
+    const fullEnd = data.fullEnd ?? (g.phaseEndsAt ? g.phaseEndsAt.getTime() : Date.now() + EARLY_MS);
+    const end = Math.min(fullEnd, Date.now() + EARLY_MS);
+    await db.update(games).set({ phaseEndsAt: new Date(end), phaseData: { ...data, fullEnd } }).where(eq(games.id, g.id));
+  } else if (data.fullEnd) {
+    const { fullEnd, ...rest } = data;
+    await db.update(games).set({ phaseEndsAt: new Date(fullEnd), phaseData: rest }).where(eq(games.id, g.id));
+  }
 }
 
 // Після оголошення вироку: переносимо рядки про голоси цього дня в публічний журнал (у порядку подій).
@@ -153,10 +183,14 @@ export async function getVoteView(db, g, rows, userId) {
   const seatOf = new Map(rows.map((r) => [r.userId, r.seat]));
   const voters = Object.fromEntries(nominees.map((s) => [s, []]));
   let myVote = null;
+  let myAbstain = false;
   for (const v of vs) {
-    const ts = seatOf.get(v.targetId);
+    const ts = v.targetId == null ? undefined : seatOf.get(v.targetId);
     if (voters[ts]) voters[ts].push(seatOf.get(v.voterId));
-    if (v.voterId === userId) myVote = ts ?? null;
+    if (v.voterId === userId) {
+      myVote = ts ?? null;
+      myAbstain = v.targetId == null;
+    }
   }
   for (const s of nominees) voters[s].sort((a, b) => a - b);
   const me = rows.find((r) => r.userId === userId);
@@ -176,6 +210,7 @@ export async function getVoteView(db, g, rows, userId) {
     votersVisible: visible,
     openVoting,
     myVote,
+    myAbstain,
   };
 }
 
@@ -195,7 +230,10 @@ export async function botsVoteAct(db, g) {
   for (const b of rows) {
     if (!b.alive || b.status !== "accepted" || have.has(b.userId) || Math.random() > 0.3) continue;
     const others = nominees.filter((s) => s !== b.seat); // за себе боти не голосують
-    if (!others.length) continue;
+    if (!others.length || Math.random() < 0.1) {
+      await submitVote(db, b.userId, "abstain");
+      continue;
+    }
     await submitVote(db, b.userId, others[Math.floor(Math.random() * others.length)]);
   }
 }

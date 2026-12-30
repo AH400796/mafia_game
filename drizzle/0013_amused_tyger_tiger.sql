@@ -1,0 +1,1 @@
+ALTER TABLE "votes" ALTER COLUMN "target_id" DROP NOT NULL;
